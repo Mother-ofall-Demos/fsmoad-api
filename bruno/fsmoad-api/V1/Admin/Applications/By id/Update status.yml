@@ -1,0 +1,26 @@
+info:
+  name: Update status
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/applications/:applicationId/status"
+  params:
+    - name: applicationId
+      value: 804e9683-8b32-4902-b167-de509f55e932
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "newStatus": "active"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

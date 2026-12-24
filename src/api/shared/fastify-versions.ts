@@ -1,0 +1,1 @@
+export const SUPPORTED_FASTIFY_VERSIONS = '5.x';

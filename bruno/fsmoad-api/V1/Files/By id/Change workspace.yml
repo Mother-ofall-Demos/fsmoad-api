@@ -1,0 +1,27 @@
+info:
+  name: Change workspace
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/files/:fileId/workspace"
+  params:
+    - name: fileId
+      value: 4fc4a5a6-497e-4f87-b8af-46c6f0b49b14
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "currentWorkspace": "7a316e46-c2fc-4f75-a224-5e11f8cf0101",
+        "newWorkspace": "bfa1b3c9-098a-43e8-b166-1ca9864333dc"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

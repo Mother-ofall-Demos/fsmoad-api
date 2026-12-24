@@ -1,0 +1,23 @@
+info:
+  name: By part offset
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/v1/uploads/:uploadId"
+  headers:
+    - name: Upload-Offset
+      value: "0"
+  params:
+    - name: uploadId
+      value: e1d80f1e-7185-4c9e-bc08-4dda80890ed8
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

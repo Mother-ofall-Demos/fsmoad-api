@@ -1,0 +1,19 @@
+info:
+  name: V1
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+  scripts:
+    - type: before-request
+      code: |-
+        const baseUrl = bru.getEnvVar('baseUrl');
+        bru.setEnvVar(
+            'baseUrl',
+            `${baseUrl.replace(/\/v1\/?$/, '').replace(/\/$/, '')}/v1`
+        );
+    - type: after-response
+      code: |-
+        const baseUrl = bru.getEnvVar('baseUrl');
+        bru.setEnvVar('baseUrl', baseUrl.replace(/\/v1\/?$/, ''));

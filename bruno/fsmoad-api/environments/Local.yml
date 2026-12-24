@@ -1,0 +1,10 @@
+name: Local
+variables:
+  - name: baseUrl
+    value: http://localhost:8080
+  - name: workspaceId
+    value: bfa1b3c9-098a-43e8-b166-1ca9864333dc
+  - secret: true
+    name: applicationAuthToken
+  - secret: true
+    name: adminAuthToken

@@ -1,0 +1,26 @@
+info:
+  name: Get all
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/applications/:applicationId/tokens?page=1&limit=100"
+  params:
+    - name: page
+      value: "1"
+      type: query
+    - name: limit
+      value: "100"
+      type: query
+    - name: applicationId
+      value: 8b376e46-c2fc-4f75-a224-5e11f8cf0101
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

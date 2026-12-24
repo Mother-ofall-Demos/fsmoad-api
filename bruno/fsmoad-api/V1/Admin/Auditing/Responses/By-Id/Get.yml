@@ -1,0 +1,20 @@
+info:
+  name: Get
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/logs/responses/:responseLogId"
+  params:
+    - name: responseLogId
+      value: 452ee714-dc65-4a70-8ea5-48973fe77665
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

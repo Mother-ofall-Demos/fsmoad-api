@@ -1,0 +1,30 @@
+info:
+  name: Create new
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/workspaces?autoGenerateName=false&autoGenerateSlug=false"
+  params:
+    - name: autoGenerateName
+      value: "false"
+      type: query
+    - name: autoGenerateSlug
+      value: "false"
+      type: query
+  body:
+    type: json
+    data: |-
+      {
+        "title": "New workspace",
+        "description": "Workspace created from Bruno"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

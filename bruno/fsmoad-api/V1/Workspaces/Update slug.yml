@@ -1,0 +1,26 @@
+info:
+  name: Update slug
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/workspaces/{{workspaceId}}/slug?autoConfigure=false"
+  params:
+    - name: autoConfigure
+      value: "false"
+      type: query
+  body:
+    type: json
+    data: |-
+      {
+        "slug": "updated-workspace"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

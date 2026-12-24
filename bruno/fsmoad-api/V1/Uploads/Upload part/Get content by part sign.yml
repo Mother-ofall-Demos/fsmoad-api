@@ -1,0 +1,23 @@
+info:
+  name: Get content by part sign
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/uploads/:uploadId/parts/:partIdentifier"
+  params:
+    - name: partIdentifier
+      value: "1"
+      type: path
+    - name: uploadId
+      value: e1d80f1e-7185-4c9e-bc08-4dda80890ed8
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,54 @@
+services:
+  files_api:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ./.env
+    environment:
+      NODE_ENV: production
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8080
+      # Use the service's internal address, regardless of the database host port in .env.
+      POSTGRES_HOST: main_file_api_db
+      POSTGRES_PORT: 5432
+      STORAGE_PATH: /fsmoad-api/srv/file-storage
+      LOG_DIRECTORY: /fsmoad-api/logs
+    ports:
+      - '${SERVER_PORT:-8080}:8080'
+    volumes:
+      - file_api_storage:/fsmoad-api/srv/file-storage
+      - file_api_logs:/fsmoad-api/logs
+    depends_on:
+      main_file_api_db:
+        condition: service_healthy
+    stop_grace_period: 30s
+
+  main_file_api_db:
+    image: postgres:16
+    container_name: file_api_db
+    restart: unless-stopped
+    command: ['postgres', '-c', 'timezone=UTC', '-c', 'log_timezone=UTC']
+    environment:
+      TZ: UTC
+    ports:
+      # Reuse the host connection setting while PostgreSQL listens on its standard container port.
+      - '${POSTGRES_PORT:-5432}:5432'
+    env_file:
+      - ./.env
+
+    volumes:
+      - file_api_db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER:-postgres}" -d "$${POSTGRES_DB:-$${POSTGRES_USER:-postgres}}"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  file_api_db:
+  file_api_storage:
+  file_api_logs:

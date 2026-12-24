@@ -1,0 +1,20 @@
+info:
+  name: Restore a soft deleted file
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/files/:fileId/restore"
+  params:
+    - name: fileId
+      value: 4fc4a5a6-497e-4f87-b8af-46c6f0b49b14
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,33 @@
+info:
+  name: Upload (octet-stream)
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/files"
+  headers:
+    - name: Content-Type
+      value: application/octet-stream
+    - name: x-fsmoad-workspace-id
+      value: d51ef3e9-7d92-47c3-a201-9f0179feb893
+    - name: x-fsmoad-name
+      value: octet-stream-file-upload
+    - name: x-fsmoad-namespace
+      value: demo
+    - name: x-fsmoad-mime-type
+      value: image/png
+  body:
+    type: file
+    data:
+      - filePath: /Volumes/DATA/dev/motherofalldemos/agency-website/ssr-client/public/favicon.png
+        contentType: application/octet-stream
+        selected: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

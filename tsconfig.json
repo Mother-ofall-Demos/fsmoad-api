@@ -1,0 +1,28 @@
+{
+  "include": ["**/*.ts"],
+
+  "compilerOptions": {
+    "module": "nodenext",
+    "lib": ["ES2023"],
+    "target": "es2022",
+    "esModuleInterop": true,
+
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "strictPropertyInitialization": false,
+
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+
+    "erasableSyntaxOnly": true
+  }
+}

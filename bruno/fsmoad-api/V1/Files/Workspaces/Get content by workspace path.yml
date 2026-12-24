@@ -1,0 +1,30 @@
+info:
+  name: Get content by workspace path
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/files/:workspaceSlug/:namespace/{{fileName}}.{{extension}}"
+  params:
+    - name: namespace
+      value: demo
+      type: path
+    - name: workspaceSlug
+      value: new-workspace
+      type: path
+  auth: inherit
+
+runtime:
+  variables:
+    - name: fileName
+      value: multipart-file-upload
+    - name: extension
+      value: png
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

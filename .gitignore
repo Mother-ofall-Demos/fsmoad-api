@@ -1,0 +1,20 @@
+/node_modules/
+/dist/
+
+.env
+.env.test
+.env.bench
+/benchmarks/k6/results/
+
+# Coverage reports are generated locally and should not be committed.
+/coverage/
+
+# ignore the srv file-storage files
+/srv/file-storage/objects
+/srv/file-storage/staging
+
+# Ignore all contents of the logs directory
+/logs/*
+
+# Keep the logs directory in Git
+!/logs/.gitkeep

@@ -1,0 +1,33 @@
+info:
+  name: Upload (multipart)
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/files"
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - /Volumes/DATA/dev/motherofalldemos/agency-website/ssr-client/public/favicon.png
+        contentType: image/png
+      - name: workspaceId
+        type: text
+        value: d51ef3e9-7d92-47c3-a201-9f0179feb893
+      - name: name
+        type: text
+        value: multipart-file-upload
+      - name: namespace
+        type: text
+        value: demo
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

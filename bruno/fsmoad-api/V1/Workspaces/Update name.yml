@@ -1,0 +1,26 @@
+info:
+  name: Update name
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/workspaces/{{workspaceId}}/name?autoConfigure=false"
+  params:
+    - name: autoConfigure
+      value: "false"
+      type: query
+  body:
+    type: json
+    data: |-
+      {
+        "name": "updated-workspace"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,7 @@
+info:
+  name: By-Id
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit

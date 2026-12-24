@@ -1,0 +1,26 @@
+info:
+  name: Create new
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/applications/:applicationId/tokens"
+  params:
+    - name: applicationId
+      value: 8b376e46-c2fc-4f75-a224-5e11f8cf0101
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "New token for active application"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,33 @@
+info:
+  name: Create upload session
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/uploads?autoConfigName=false"
+  params:
+    - name: autoConfigName
+      value: "false"
+      type: query
+  body:
+    type: json
+    data: |-
+      {
+        "workspaceId": "{{workspaceId}}",
+        "name": "bruno-upload-session",
+        "namespace": "demo",
+        "mimeType": "application/pdf",
+        "totalSizeBytes": "23068672",
+        "metadata": {
+          "source": "bruno"
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,15 @@
+# Send only the files needed by the image. This excludes secrets, dependencies,
+# Git metadata, local storage, logs, coverage, and development tooling.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!.sequelizerc.cjs
+!src/
+!src/**
+
+# Tests are colocated with production source and must not enter the image.
+**/*.test.*
+**/*.spec.*
+**/__tests__/
+**/__mocks__/

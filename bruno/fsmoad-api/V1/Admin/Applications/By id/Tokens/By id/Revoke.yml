@@ -1,0 +1,23 @@
+info:
+  name: Revoke
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/applications/:applicationId/tokens/:tokenId/revoke"
+  params:
+    - name: applicationId
+      value: 8b376e46-c2fc-4f75-a224-5e11f8cf0101
+      type: path
+    - name: tokenId
+      value: e4cafd19-692f-4330-9242-5ff5053d2303
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

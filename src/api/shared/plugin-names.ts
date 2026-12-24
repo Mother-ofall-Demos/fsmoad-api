@@ -1,0 +1,16 @@
+export const PLUGIN_NAMES = {
+    AUTHORIZATION: 'authorization',
+    CORS: 'cors',
+    DI: 'di',
+    ENVIRONMENT: 'environment',
+    ERROR_HANDLER: 'error-handler',
+    HELMET: 'helmet',
+    RATE_LIMIT: 'rate-limit',
+    REQUEST_AUDITING: 'request-auditing',
+    REQUEST_CONTEXT: 'request-context',
+    ROUTES: 'routes',
+    SENSIBLE: 'sensible',
+    SERVICE_APP: 'service-app',
+    SWAGGER: 'swagger',
+    UNDER_PRESSURE: 'under-pressure',
+} as const;

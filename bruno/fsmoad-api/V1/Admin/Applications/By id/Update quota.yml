@@ -1,0 +1,26 @@
+info:
+  name: Update quota
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/applications/:applicationId/quota"
+  params:
+    - name: applicationId
+      value: 804e9683-8b32-4902-b167-de509f55e932
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "newQuota": 17179869185
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

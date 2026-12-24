@@ -1,0 +1,23 @@
+info:
+  name: By part id
+  type: http
+  seq: 2
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/uploads/:uploadId/parts/:partIdentifier"
+  params:
+    - name: partIdentifier
+      value: uuid-id-here
+      type: path
+    - name: uploadId
+      value: e1d80f1e-7185-4c9e-bc08-4dda80890ed8
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

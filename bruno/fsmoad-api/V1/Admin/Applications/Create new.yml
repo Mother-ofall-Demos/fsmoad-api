@@ -1,0 +1,24 @@
+info:
+  name: Create new
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/applications"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "New BRUNO application",
+        "status": "active",
+        "quotaBytes": "17179869184"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
