@@ -27,6 +27,11 @@ export default defineConfig([
         ignores: ['docs/**/*', '**/{build,coverage,dist,generated,.nx,.turbo}', '**/*.generated.*'],
     },
     {
+        files: ['scripts/publish-public.mjs'],
+        extends: [js.configs.recommended],
+        languageOptions: { globals: globals.nodeBuiltin },
+    },
+    {
         // Cover every production extension without applying ESM presets to the existing Sequelize CJS options file.
         files: ['**/*.{js,ts}', 'src/**/*.{mjs,cjs,mts,cts}'],
         extends: [

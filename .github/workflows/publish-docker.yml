@@ -1,0 +1,43 @@
+name: Publish Docker image
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'Mother-ofall-Demos/fsmoad-api' && !github.event.repository.private && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: tsalmas/fsmoad-api:${{ github.ref_name }}
+    steps:
+      - name: Check out the public tag
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the production image
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Expected a numeric x.x.x tag.'
+            exit 1
+          fi
+          docker build --target production --tag "$IMAGE" .
+
+      - name: Push to Docker Hub
+        shell: bash
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ -z "$DOCKERHUB_TOKEN" ]]; then
+            echo '::error::Set the DOCKERHUB_TOKEN repository secret in Mother-ofall-Demos/fsmoad-api.'
+            exit 1
+          fi
+          printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username tsalmas --password-stdin
+          docker push "$IMAGE"
