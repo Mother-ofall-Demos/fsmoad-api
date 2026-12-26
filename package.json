@@ -1,6 +1,6 @@
 {
   "name": "fsmoad-api",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "description": "API to handle and save files. Goal is an independent service to handle files with most efficient way using distributed systems and minimizing the size of the files, exposing Open API to interact with other systems (like CMS, CRMs, e-shops, websites, etc)",
   "keywords": [
     "files",

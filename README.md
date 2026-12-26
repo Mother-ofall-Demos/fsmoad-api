@@ -8,6 +8,14 @@ stored on the local filesystem; metadata is stored in PostgreSQL.
 The system is created, owned, and maintained by
 [Mother ofall Demos](https://motherofalldemos.net).
 
+## Installation
+
+- [Docker Hub](#docker-hub) runs the published API image with PostgreSQL in Docker Compose.
+  The [image on Docker Hub](https://hub.docker.com/r/tsalmas/fsmoad-api) is tagged by release version.
+- [Docker Compose from source](#docker-compose-from-source) builds the API locally.
+- [Native Node.js](#native-nodejs) runs the API directly on the host.
+- [Local development](#local-development) includes watch mode and the test setup.
+
 ## API documentation
 
 Use the published [OpenAPI / Swagger documentation](https://api.demo.fsmoad.com/documentation)
@@ -29,7 +37,36 @@ In Swagger UI, use **Authorize** and enter the token value without the `Bearer` 
 `adminToken` takes the configured `ADMIN_AUTH_TOKEN`, and `applicationToken` takes an application
 token issued through the administration API. Operation details and permissions are documented there.
 
-## Requirements
+## TypeScript client
+
+We strongly recommend using the [FSMOAD TypeScript client](https://www.npmjs.com/package/@mother-ofall-demos/fsmoad-client-interceptor)
+in your application. It handles authentication and builds HTTP requests for you. Use its typed
+methods to manage workspaces, upload and download files, and work with chunked upload sessions.
+
+Install the client in your application's project directory.
+
+```sh
+npm install @mother-ofall-demos/fsmoad-client-interceptor
+```
+
+To list workspaces on the local server, replace the placeholder with your application token.
+The client adds the `/v1` prefix automatically.
+
+```ts
+import { FsmoadApiClient } from '@mother-ofall-demos/fsmoad-client-interceptor';
+
+const client = new FsmoadApiClient({
+    apiKey: 'YOUR_APPLICATION_TOKEN',
+    baseUrl: 'http://localhost:8080',
+    useHttps: false,
+});
+
+const workspaces = await client.v1.workspaces.get();
+```
+
+For production, use your API's HTTPS origin and omit `useHttps` to keep the default HTTPS requirement.
+
+## Requirements for source builds and development
 
 - Git.
 - Node.js **24.14.1**, pinned in [.nvmrc](.nvmrc) and [Dockerfile](Dockerfile).
@@ -38,18 +75,19 @@ token issued through the administration API. Operation details and permissions a
 - Docker Engine with Docker Compose v2 for the Compose deployment and the supplied development/test
   database services.
 
-Run the commands below from the repository root. The shell examples use POSIX syntax. The `nvm`
+Run commands from the repository root after cloning. The shell examples use POSIX syntax. The `nvm`
 commands are optional if you have already installed the pinned Node.js version.
 
 Node.js executes the TypeScript source directly. There is no build step or compiled JavaScript
 bundle; `npm run tsc` checks types without emitting files.
 
-## Initial setup
+## Initial setup from source
 
-These steps prepare the checkout for either production deployment method or local development:
+Use these steps for native Node.js, a local Compose build, or development. For the published
+image, follow the [Docker Hub instructions](#docker-hub).
 
 ```sh
-git clone https://github.com/Mother-ofall-Demos/files-api.git fsmoad-api
+git clone https://github.com/Mother-ofall-Demos/fsmoad-api.git
 cd fsmoad-api
 nvm install
 nvm use
@@ -79,15 +117,75 @@ runs `npm run validate`.
 
 ## Production deployment
 
-Complete the initial setup, then choose one of the following methods. Set `NODE_ENV=production`
-in the deployment's `.env` and replace `POSTGRES_PASSWORD=change-me`: both API startup and the
-migration CLI reject that password in production. Keep the generated administrator token private.
+For each production installation, set `NODE_ENV=production` in `.env` and replace the example
+`POSTGRES_PASSWORD=change-me` with a deployment-specific password. Keep the administrator token
+private.
 
-Migrations are a separate deployment step. Neither server startup nor Docker Compose applies them
-automatically. Apply migrations before starting the API for a new installation and before serving
-a release that requires schema changes. Seeders are separate and are not required to start the API.
+Apply database migrations before starting the API for a new installation and before serving
+a release that requires schema changes. Seeders are optional.
+
+### Docker Hub
+
+Install Git, Docker Engine, and Docker Compose v2 with support for `!reset` in override files.
+The published `0.1.2` image targets `linux/amd64`. Choose a version from the
+[Docker Hub tags](https://hub.docker.com/r/tsalmas/fsmoad-api/tags) and use the same version
+for the [source checkout](https://github.com/Mother-ofall-Demos/fsmoad-api/tree/0.1.2) so the
+database migrations match the API. This example uses `0.1.2` throughout.
+
+1. Pull the API image and get the matching Compose file, configuration template, and migrations.
+
+    ```sh
+    docker pull tsalmas/fsmoad-api:0.1.2
+    git clone --depth 1 --branch 0.1.2 https://github.com/Mother-ofall-Demos/fsmoad-api.git
+    cd fsmoad-api
+    cp .env.example .env
+    ```
+
+2. Generate an administrator token with Node.js inside the image.
+
+    ```sh
+    docker run --rm tsalmas/fsmoad-api:0.1.2 node -e 'console.log(crypto.randomUUID())'
+    ```
+
+    Paste the output into `ADMIN_AUTH_TOKEN` in `.env`. Set the production values above and
+    review `CORS_ORIGINS` and `SWAGGER_ENABLED`. The example enables Swagger. Compose supplies
+    the internal PostgreSQL address and persistent storage paths.
+
+3. Save this override as `docker-compose.hub.yml` alongside [docker-compose.yml](docker-compose.yml).
+   It selects the published API image and adds a one-off migration service.
+
+    ```yaml
+    services:
+        files_api:
+            build: !reset null
+            image: tsalmas/fsmoad-api:0.1.2
+        migrate:
+            profiles: [tools]
+            build:
+                context: .
+                target: migrations
+            env_file: .env
+            environment:
+                POSTGRES_HOST: main_file_api_db
+                POSTGRES_PORT: 5432
+    ```
+
+4. Start PostgreSQL, run the migrations, then start the API after the migrations succeed.
+   The [Dockerfile](Dockerfile) builds the migration tools locally. The API runs from Docker Hub.
+
+    ```sh
+    docker compose -f docker-compose.yml up -d --wait main_file_api_db
+    docker compose -f docker-compose.yml -f docker-compose.hub.yml run --rm --build migrate &&
+        docker compose -f docker-compose.yml -f docker-compose.hub.yml up -d --wait
+    curl --fail http://localhost:8080/health/ready
+    ```
+
+    Use your configured `SERVER_PORT` in the health check. See [Compose operations](#compose-operations)
+    for volumes, logs, and shutdown.
 
 ### Native Node.js
+
+Complete the [initial setup from source](#initial-setup-from-source) first.
 
 1. Provision PostgreSQL and configure the connection in `.env`. To use the supplied PostgreSQL
    service instead, keep `POSTGRES_HOST=localhost` and start it with:
@@ -116,11 +214,60 @@ and package manifests, including `src/` and `tsconfig.json`, with their locked d
 Run the process under your host's service manager to manage restarts and startup after reboot;
 set its working directory to the deployment root. `SIGINT` and `SIGTERM` trigger graceful shutdown.
 
-### Docker Compose
+### Run the Docker Hub image directly
+
+Set environment variables when you create the container. `docker pull` downloads the image.
+`docker run --env-file` reads a file on your host and passes its values to the API.
+
+Create `api.env` with one `KEY=value` per line, without quotes or spaces around `=`. Keep the
+file private. Replace the example hostname and credentials with your own. The database must
+be reachable from the container and have the migrations applied.
+
+```dotenv
+POSTGRES_HOST=db.example.com
+POSTGRES_PORT=5432
+POSTGRES_USER=files_api
+POSTGRES_DB=files_api
+POSTGRES_PASSWORD=replace_with_your_database_password
+ADMIN_AUTH_TOKEN=replace_with_your_generated_admin_token
+STORAGE_QUOTA=100GB
+```
+
+The API requires a nonblank administrator token and a database password other than `change-me`.
+Use the database's actual host and port. If PostgreSQL runs in another container, join its
+Docker network with `--network <network-name>` and use the database container's name as
+`POSTGRES_HOST`. Inside the API container, `localhost` refers to the API container itself.
+
+```sh
+docker pull tsalmas/fsmoad-api:0.1.2
+docker run -d --name fsmoad-api --init \
+    --env-file ./api.env \
+    -e SWAGGER_ENABLED=true \
+    -p 127.0.0.1:8080:8080 \
+    -v file_api_storage:/fsmoad-api/srv/file-storage \
+    -v file_api_logs:/fsmoad-api/logs \
+    tsalmas/fsmoad-api:0.1.2
+```
+
+Use `-e KEY=value` for individual settings. Here it enables Swagger at
+[http://localhost:8080/documentation](http://localhost:8080/documentation). To apply changes
+to `api.env`, stop and remove the container, then repeat `docker run` with the same named
+volumes. A restart reuses the original environment.
+
+Generate the administrator token with `npm run generate:token:admin` from the checkout.
+See the [configuration reference](#configuration-reference) for additional settings and the
+[Docker Hub overview](DOCKERHUB.md) for a Compose example that initializes PostgreSQL.
+
+### Docker Compose from source
+
+Complete the [initial setup from source](#initial-setup-from-source) first.
 
 The supplied [docker-compose.yml](docker-compose.yml) runs the `files_api` service alongside the
-`main_file_api_db` PostgreSQL service. The API image runs `npm run server:prod` as the unprivileged
-`node` user and includes a readiness health check.
+`main_file_api_db` PostgreSQL service.
+
+The supplied Compose file passes `.env` to the API through `env_file`. Values in the service's
+`environment` block take precedence. After changing `.env`, run
+`docker compose -f docker-compose.yml up -d --force-recreate files_api` to apply the new settings.
 
 1. Configure `.env` as described above. Keep `POSTGRES_HOST=localhost` and set `POSTGRES_PORT` to
    the database's published host port, because migrations in this workflow run from the host.
@@ -145,11 +292,13 @@ The supplied [docker-compose.yml](docker-compose.yml) runs the `files_api` servi
     npm run docker:up:bg -- --build --wait
     ```
 
-Use `--build` when deploying source or dependency changes; the npm scripts alone do not request
-an image rebuild. The runtime image installs only production dependencies, so `db:migrate` is
-not available inside the running API container.
+Use `--build` when deploying source or dependency changes. The runtime image includes only
+production dependencies. Run `db:migrate` with the host CLI or the separate migration service.
 
-Compose overrides `NODE_ENV=production`, `SERVER_HOST=0.0.0.0`, and the internal HTTP port to
+### Compose operations
+
+Both Compose installations run `npm run server:prod` as the unprivileged `node` user and check
+`/health/ready`. Compose sets `NODE_ENV=production`, `SERVER_HOST=0.0.0.0`, and the internal HTTP port to
 `8080`. `SERVER_PORT` in `.env` selects the published host port. PostgreSQL similarly listens on
 `5432` internally while `POSTGRES_PORT` selects its published host port.
 
@@ -170,11 +319,12 @@ To inspect or stop the stack:
 ```sh
 docker compose -f docker-compose.yml ps
 docker compose -f docker-compose.yml logs -f files_api
-npm run docker:stop
+docker compose -f docker-compose.yml stop
 ```
 
-`npm run docker:stop` stops services without removing containers. `npm run docker:down` removes
-the Compose containers and network while retaining named volumes. Both services use
+Use `docker compose -f docker-compose.yml down` to remove the containers and network while
+retaining named volumes. The source checkout also provides `npm run docker:stop` and
+`npm run docker:down`. Both services use
 `restart: unless-stopped`; the API has a 30-second shutdown grace period.
 
 ### Production operation
@@ -199,19 +349,29 @@ consistently. Monitor available disk space and retain or rotate logs according t
 policy. Log files are appended across restarts under `LOG_DIRECTORY`: `access.log`, `errors.log`,
 and `storage/{info,warn,errors}.log`. Production console logs use structured JSON.
 
-For subsequent releases, install the locked dependencies in the new checkout, verify the release,
-apply pending migrations, and restart the native service or rebuild/recreate the Compose API.
-Retain the production configuration and persistent data between releases.
+For upgrades, retain `.env`, the Compose project name, and persistent data. For Docker Hub, pull
+the new version, check out its matching source tag, and update the image tag in
+`docker-compose.hub.yml`. Repeat the migration and startup commands from step 4. For source
+installations, install the new locked dependencies, apply pending migrations, and restart the
+native service or rebuild the Compose API.
+
+### Docker Hub releases
+
+The [Docker publishing workflow](.github/workflows/publish-docker.yml) builds the `production`
+target when an `x.x.x` tag is pushed to the public `Mother-ofall-Demos/fsmoad-api` repository.
+It publishes `tsalmas/fsmoad-api:<tag>` using the `DOCKERHUB_TOKEN` repository secret. Use the
+explicit version in pull commands. The workflow publishes only the numeric tag.
 
 ### GitHub releases
 
-The [release workflow](.github/workflows/release.yml) publishes a GitHub Release when a tag in the
+The [source repository's release workflow](https://github.com/Mother-ofall-Demos/files-api/blob/master/.github/workflows/release.yml)
+publishes a GitHub Release when a tag in the
 format `x.x.x` (for example, `1.2.3` or `10.20.30`) is pushed. The tagged commit must already be in
 `master`'s history. Tags pointing to commits outside `master` fail validation; tags with a `v` prefix
 or a prerelease suffix do not trigger publication.
 
-Before publishing, the workflow runs the shared [CI workflow](.github/workflows/ci.yml) against the
-tagged commit. Type checking, lint, formatting, unit tests, API tests, and integration tests must all
+Before publishing, the workflow runs the shared [CI workflow](https://github.com/Mother-ofall-Demos/files-api/blob/master/.github/workflows/ci.yml)
+against the tagged commit. Type checking, lint, formatting, unit tests, API tests, and integration tests must all
 pass. API and integration tests use the same PostgreSQL 16 setup as pull request CI. A failed or
 cancelled check blocks publication.
 
@@ -231,7 +391,8 @@ exists.
 
 ## Local development
 
-Complete the initial setup and keep `NODE_ENV=development` in `.env`. For a native server with the
+Complete the [initial setup from source](#initial-setup-from-source) and keep `NODE_ENV=development`
+in `.env`. For a native server with the
 provided PostgreSQL container, use `POSTGRES_HOST=localhost` and the published `POSTGRES_PORT`:
 
 ```sh
