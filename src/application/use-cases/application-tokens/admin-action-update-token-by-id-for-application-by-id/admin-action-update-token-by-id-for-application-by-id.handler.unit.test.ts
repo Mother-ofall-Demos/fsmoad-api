@@ -36,14 +36,14 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
         // ASSERT
         expect(actual).toEqual(success({ ...original, name: command.name }));
 
-        expect(applicationTokensRepository.update).toHaveBeenCalledExactlyOnceWith(
+        expect(applicationTokensRepository.updateName).toHaveBeenCalledExactlyOnceWith(
             Id.from(applicationId),
             token
         );
         expect(token.name.value).toBe(command.name);
         expect(applicationTokensRepository.insert).not.toHaveBeenCalled();
         expect(applicationTokensRepository.delete).not.toHaveBeenCalled();
-        expect(applicationsRepository.update).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateStatus).not.toHaveBeenCalled();
     });
 
     test('returns the persisted metadata rather than the initially loaded token', async () => {
@@ -55,7 +55,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
             application: createApplication({ id: applicationId, name: 'Latest application name' }),
             lastUsedAt: new Date('2026-11-14T10:00:00.000Z'),
         });
-        applicationTokensRepository.update.mockResolvedValueOnce(persisted);
+        applicationTokensRepository.updateName.mockResolvedValueOnce(persisted);
 
         // ACT
         const actual = await handler.execute(command);
@@ -70,7 +70,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
             // ARRANGE
             const { handler, applicationsRepository, applicationTokensRepository } =
                 createAdminActionUpdateTokenByIdForApplicationByIdFixture();
-            applicationsRepository.findById.mockResolvedValueOnce(
+            applicationsRepository.findByIdForUpdate.mockResolvedValueOnce(
                 state === 'missing' ? null : createApplication({ id: applicationId, status: state })
             );
 
@@ -82,7 +82,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
                 failure(state === 'suspended' ? APPLICATION_SUSPENDED : APPLICATION_NOT_FOUND)
             );
 
-            expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+            expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
         }
     );
 
@@ -97,14 +97,14 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
 
         // ASSERT
         expect(actual).toEqual(failure(APPLICATION_TOKEN_NOT_FOUND));
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
     });
 
     test('returns token-not-found if the token disappears before the update', async () => {
         // ARRANGE
         const { handler, applicationTokensRepository } =
             createAdminActionUpdateTokenByIdForApplicationByIdFixture();
-        applicationTokensRepository.update.mockRejectedValueOnce(
+        applicationTokensRepository.updateName.mockRejectedValueOnce(
             new EntityNotFoundError('ApplicationToken', tokenId)
         );
 
@@ -128,7 +128,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
             // ASSERT
             await expect(actual).rejects.toBeInstanceOf(DomainError);
 
-            expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+            expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
         }
     );
 
@@ -144,7 +144,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
         // ASSERT
         await expect(actual).rejects.toBeInstanceOf(DomainError);
         expect(token.name).toBe(originalName);
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
     });
 
     test('propagates application lookup failures without accessing tokens', async () => {
@@ -152,7 +152,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
         const { handler, applicationsRepository, applicationTokensRepository } =
             createAdminActionUpdateTokenByIdForApplicationByIdFixture();
         const error = new Error('Application lookup failed');
-        applicationsRepository.findById.mockRejectedValueOnce(error);
+        applicationsRepository.findByIdForUpdate.mockRejectedValueOnce(error);
 
         // ACT
         const actual = handler.execute(command);
@@ -160,7 +160,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
         // ASSERT
         await expect(actual).rejects.toBe(error);
 
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
     });
 
     test('propagates token lookup failures without updating', async () => {
@@ -175,7 +175,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
 
         // ASSERT
         await expect(actual).rejects.toBe(error);
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
     });
 
     test('propagates unexpected update failures', async () => {
@@ -183,7 +183,7 @@ describe('AdminActionUpdateTokenByIdForApplicationByIdHandler', () => {
         const { handler, applicationTokensRepository } =
             createAdminActionUpdateTokenByIdForApplicationByIdFixture();
         const error = new Error('Token update failed');
-        applicationTokensRepository.update.mockRejectedValueOnce(error);
+        applicationTokensRepository.updateName.mockRejectedValueOnce(error);
 
         // ACT
         const actual = handler.execute(command);

@@ -137,7 +137,7 @@ describe('application tokens in PostgreSQL', () => {
             id: token.id.value,
             applicationId: otherApplicationId.value,
         });
-        await expect(repository.update(otherApplicationId, forged)).rejects.toBeInstanceOf(
+        await expect(repository.updateName(otherApplicationId, forged)).rejects.toBeInstanceOf(
             EntityNotFoundError
         );
         await expect(repository.delete(otherApplicationId, token.id)).rejects.toBeInstanceOf(
@@ -151,18 +151,27 @@ describe('application tokens in PostgreSQL', () => {
             keyPrefix: 'f'.repeat(16),
             keyHash: Buffer.alloc(32),
             createdAt: new Date('2000-01-01T00:00:00Z'),
-            expiresAt: token.expiresAt,
+            expiresAt: null,
             revokedAt: utcDateService.now(),
             lastUsedAt: utcDateService.now(),
         });
-        const updated = await repository.update(applicationId, changed);
+        const updated = await repository.updateName(applicationId, changed);
         expect(applicationTokenMapper.toPersistence(updated)).toEqual({
             ...expected,
             name: changed.name.value,
-            revokedAt: changed.revokedAt,
-            lastUsedAt: changed.lastUsedAt,
-            expiresAt: changed.expiresAt,
         });
+        const revoked = await repository.revoke(applicationId, changed);
+        expect(applicationTokenMapper.toPersistence(revoked)).toEqual({
+            ...expected,
+            name: changed.name.value,
+            revokedAt: changed.revokedAt,
+        });
+        // A second writer read the token before the first revocation committed.
+        token.revoke({ utcDateService: { now: () => new Date('2030-01-01T00:00:00Z') } });
+        const repeated = await repository.revoke(applicationId, token);
+        expect(applicationTokenMapper.toPersistence(repeated)).toEqual(
+            applicationTokenMapper.toPersistence(revoked)
+        );
 
         const rolledBack = createApplicationToken({
             id: idGenerator.generate(),

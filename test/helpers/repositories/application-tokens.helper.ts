@@ -8,7 +8,8 @@ export function createMockApplicationTokensRepository() {
         findById: true,
         findByKeyPrefix: true,
         insert: true,
-        update: true,
+        updateName: true,
+        revoke: true,
         delete: true,
     });
 }

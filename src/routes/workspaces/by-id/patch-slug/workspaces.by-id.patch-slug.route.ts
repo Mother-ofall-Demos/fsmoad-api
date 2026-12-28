@@ -17,7 +17,6 @@ const updateWorkspaceSlugRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
         method: 'PATCH',
         url: '/:workspaceId/slug',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Update a workspace slug',
             description: 'Update a workspace slug for the authenticated application',

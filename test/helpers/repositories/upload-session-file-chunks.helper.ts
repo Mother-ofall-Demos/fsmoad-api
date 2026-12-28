@@ -4,6 +4,9 @@ import { createMockPort } from '../shared/mock-port.helper.ts';
 export function createMockUploadSessionFileChunksRepository() {
     return createMockPort<UploadSessionFileChunksRepositoryPort>({
         getAll: true,
+        getPartRange: true,
+        getCommittedBytes: true,
+        getUploadProgress: true,
         findById: true,
         findByPartSign: true,
         findByPartOffset: true,

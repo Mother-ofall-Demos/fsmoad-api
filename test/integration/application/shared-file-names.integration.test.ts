@@ -181,6 +181,7 @@ describe('shared file names in application handlers', () => {
                     applicationId: workspace.applicationId.value,
                     workspaceId: workspace.id.value,
                     name: 'shared-name',
+                    totalSizeBytes: '8',
                     status,
                 })
             );
@@ -219,6 +220,7 @@ describe('shared file names in application handlers', () => {
                         workspaceId: workspace.id.value,
                         name: 'shared-name',
                         namespace: 'documents',
+                        totalSizeBytes: '8',
                         status,
                     })
                 );

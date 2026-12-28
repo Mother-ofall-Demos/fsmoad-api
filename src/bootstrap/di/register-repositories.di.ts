@@ -6,6 +6,7 @@ import { SequelizeApplicationsRepository } from '../../infrastructure/db/reposit
 import { SequelizeRequestLogsRepository } from '../../infrastructure/db/repositories/auditing/sequelize-request-logs.repository.ts';
 import { SequelizeResponseLogsRepository } from '../../infrastructure/db/repositories/auditing/sequelize-response-logs.repository.ts';
 import { SequelizeFilesRepository } from '../../infrastructure/db/repositories/files/sequelize-files.repository.ts';
+import { SequelizePendingObjectDeletions } from '../../infrastructure/db/repositories/storage/sequelize-pending-object-deletions.ts';
 import { SequelizeStorageRepository } from '../../infrastructure/db/repositories/storage/sequelize-storage.repository.ts';
 import { SequelizeUploadSessionFileChunksRepository } from '../../infrastructure/db/repositories/upload-sessions/sequelize-upload-session-file-chunks.repository.ts';
 import { SequelizeUploadSessionsRepository } from '../../infrastructure/db/repositories/upload-sessions/sequelize-upload-sessions.repository.ts';
@@ -23,6 +24,9 @@ export function registerRepositories(container: AwilixContainer<Cradle>): void {
             lifetime: Lifetime.SCOPED,
         }),
         applicationTokensRepository: asClass(SequelizeApplicationTokensRepository, {
+            lifetime: Lifetime.SCOPED,
+        }),
+        pendingObjectDeletions: asClass(SequelizePendingObjectDeletions, {
             lifetime: Lifetime.SCOPED,
         }),
         storageRepository: asClass(SequelizeStorageRepository, {

@@ -1,3 +1,4 @@
+import { StorageGeneratorService } from '../../../../src/application/services/storage/generator.service.ts';
 import { UploadSessionPartFileChunkUploadHandler } from '../../../../src/application/use-cases/uploads/upload-session-part-file-chunk-upload/upload-session-part-file-chunk-upload.handler.ts';
 import { StorageEngineObjectNotFoundError } from '../../../../src/domain/errors/storage-engine.errors.ts';
 import { createMockDbTransaction } from '../../database/db-transaction.helper.ts';
@@ -19,6 +20,7 @@ export function createUploadSessionPartFileChunkUploadFixture(
     const { uploadSessionsRepository, uploadSessionFileChunksRepository } = repositories;
     uploadSessionsRepository.findByIdForUpdate.mockResolvedValue(upload);
     uploadSessionFileChunksRepository.findByPartOffset.mockResolvedValue(chunk);
+    uploadSessionFileChunksRepository.insert.mockImplementation(async (_id, part) => part);
     uploadSessionFileChunksRepository.update.mockImplementation(async (_id, part) => part);
     const storage = createMockLocalStorageEngineService();
     storage.read.mockRejectedValue(new StorageEngineObjectNotFoundError());
@@ -28,6 +30,7 @@ export function createUploadSessionPartFileChunkUploadFixture(
     const dependencies = {
         dbTransaction,
         storageHandlerService: storage,
+        storageGeneratorService: new StorageGeneratorService(),
         utcDateService: createMockUtcDateService(() => now),
     };
     return {

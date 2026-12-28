@@ -15,9 +15,6 @@ const changeApplicationQuotaByIdRoute: FastifyPluginAsyncZodOpenApi = async (fas
         method: 'PATCH',
         url: '/:applicationId/quota',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Change an application quota by ID',
             description:

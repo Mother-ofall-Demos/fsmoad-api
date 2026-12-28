@@ -7,20 +7,39 @@ import { PLUGIN_NAMES } from '../../api/shared/plugin-names.ts';
 
 declare module 'fastify' {
     interface FastifyInstance {
+        trackAuditWrite(write: () => Promise<void>): Promise<void>;
+        auditStats: { dropped: number; failed: number };
         drainResponseAudits(): Promise<void>;
     }
 }
 
 export default fp(
     async function auditingPlugin(app) {
-        const pendingResponseAudits = new Set<Promise<void>>();
+        const pending = new Set<Promise<void>>();
+        app.decorate('auditStats', { dropped: 0, failed: 0 });
+        app.decorate('trackAuditWrite', (write: () => Promise<void>) => {
+            if (pending.size >= 32) {
+                const dropped = ++app.auditStats.dropped;
+                if (dropped === 1 || dropped % 100 === 0) {
+                    app.log.warn({ dropped }, 'Audit write capacity exceeded');
+                }
+                return Promise.resolve();
+            }
+            const operation = write();
+            pending.add(operation);
+            const forget = () => {
+                pending.delete(operation);
+            };
+            void operation.then(forget, forget);
+            return operation;
+        });
         app.decorate('drainResponseAudits', async () => {
-            while (pendingResponseAudits.size > 0) {
-                await Promise.allSettled(pendingResponseAudits);
+            while (pending.size > 0) {
+                await Promise.allSettled(pending);
             }
         });
 
-        // Capture parsed input before route validation can transform it.
+        // Capture only operational metadata, including validation failures.
         app.addHook('preValidation', auditRequests);
         // Rejections and short-circuit responses can bypass body parsing/preValidation.
         app.addHook('onError', async (request) => {
@@ -35,12 +54,7 @@ export default fp(
 
         // Capture and audit responses after they are sent, including errors and short-circuited responses.
         app.addHook('onResponse', (request, reply, done) => {
-            const operation = auditResponses(request, reply);
-            pendingResponseAudits.add(operation);
-            const forget = () => {
-                pendingResponseAudits.delete(operation);
-            };
-            void operation.then(forget, forget);
+            void auditResponses(request, reply);
             // Let the remaining response hooks release the request scope while auditing runs.
             done();
         });

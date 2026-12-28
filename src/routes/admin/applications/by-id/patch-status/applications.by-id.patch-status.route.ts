@@ -15,9 +15,6 @@ const updateApplicationStatusByIdRoute: FastifyPluginAsyncZodOpenApi = async (fa
         method: 'PATCH',
         url: '/:applicationId/status',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Update an application status by ID',
             description:

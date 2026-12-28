@@ -14,7 +14,6 @@ const getRequestLogByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => 
         method: 'GET',
         url: '/requests/:requestLogId',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get request log by ID',
             description: 'Get a request log by its ID. Requires an administrator bearer token',

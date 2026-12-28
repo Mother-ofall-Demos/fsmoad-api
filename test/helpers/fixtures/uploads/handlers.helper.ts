@@ -1,3 +1,4 @@
+import { StorageGeneratorService } from '../../../../src/application/services/storage/generator.service.ts';
 import { GetAllApplicationUploadsHandler } from '../../../../src/application/use-cases/uploads/get-all-application-uploads/get-all-application-uploads.handler.ts';
 import { GetUploadCommittedOffsetHandler } from '../../../../src/application/use-cases/uploads/get-upload-committed-offset/get-upload-committed-offset.handler.ts';
 import { GetUploadSessionMetadataHandler } from '../../../../src/application/use-cases/uploads/get-upload-session-metadata/get-upload-session-metadata.handler.ts';
@@ -24,5 +25,8 @@ export function createGetUploadCommittedOffsetFixture() {
 }
 
 export function createGetUploadSessionMetadataFixture() {
-    return createUploadLookupFixture(GetUploadSessionMetadataHandler);
+    return createHandlerFixture(GetUploadSessionMetadataHandler, {
+        ...createUploadSessionRepositories(),
+        storageGeneratorService: new StorageGeneratorService(),
+    });
 }

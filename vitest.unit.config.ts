@@ -25,6 +25,9 @@ export default mergeConfig(
                     'src/app.ts',
                     'src/build-app.ts',
                     'src/server.ts',
+                    // This executable opens a real PostgreSQL pool. Its options are unit-tested
+                    // and the pruning operation runs against the isolated integration database.
+                    'src/bootstrap/audit-retention.ts',
                 ],
             },
         },

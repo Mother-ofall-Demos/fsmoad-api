@@ -16,7 +16,6 @@ const createWorkspaceRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         method: 'POST',
         url: '/',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Create a workspace',
             description: 'Create a workspace for the authenticated application',

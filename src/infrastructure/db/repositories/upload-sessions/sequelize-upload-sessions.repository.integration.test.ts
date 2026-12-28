@@ -383,6 +383,7 @@ describe('Upload session repositories in PostgreSQL', () => {
 
         // ACT
         const parts = await chunks.getUploadPartsWithOffsetContent(id);
+        expect(await chunks.getCommittedBytes(id)).toBe(9_007_199_254_740_994n);
         // ASSERT
         expect(parts.toSorted((left, right) => left.partSign.value - right.partSign.value)).toEqual(
             [started, large]

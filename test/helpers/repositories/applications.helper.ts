@@ -10,7 +10,9 @@ export function createMockApplicationsRepository() {
         updateUsedBytes: true,
         updateReservedBytes: true,
         insert: true,
-        update: true,
+        updateName: true,
+        updateStatus: true,
+        updateQuota: true,
         delete: true,
     });
 }

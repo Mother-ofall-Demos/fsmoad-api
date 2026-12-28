@@ -1,14 +1,20 @@
 import type { FastifyPluginAsyncZodOpenApi, FastifyZodOpenApiSchema } from 'fastify-zod-openapi';
 
-import { toFileContentResponseHeaders } from '../../../../../api/shared/file-content-headers.ts';
 import { OPENAPI_TAGS } from '../../../../../api/shared/openapi-tags.ts';
-import { replyFromResult } from '../../../../../api/shared/respond.ts';
+import {
+    replyFileContent,
+    selectFileContentRange,
+} from '../../../../../api/shared/reply-file-content.ts';
 import type { GetFileByIdContentCommand } from '../../../../../application/use-cases/files/get-file-by-id-content/get-file-by-id-content.command.ts';
 import { APPLICATION_ID_REQUEST_PROPERTY } from '../../../../../domain/constants/application.constants.ts';
 import { FILE_CONTENT_RANGE_HEADER } from '../../../../../domain/constants/storage-engine/file-content.constants.ts';
 import { apiErrorSchema } from '../../../../../schemas/error.schema.ts';
 import { FileContentRequestHeadersSchema } from '../../../file-content-request-headers.schema.ts';
-import { FileContentResponseSchema } from '../../../file-content-response.schema.ts';
+import {
+    FileDownloadResponseSchema,
+    FileRangeErrorResponseSchema,
+    PartialFileDownloadResponseSchema,
+} from '../../../file-content-response.schema.ts';
 import {
     GetFileContentPathParametersSchema,
     GetFileContentQueryParametersSchema,
@@ -28,12 +34,13 @@ const getFileByIdContentRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =>
             params: GetFileContentPathParametersSchema,
             querystring: GetFileContentQueryParametersSchema,
             response: {
-                200: FileContentResponseSchema,
+                200: { ...FileDownloadResponseSchema },
+                206: { ...PartialFileDownloadResponseSchema },
                 400: apiErrorSchema,
                 401: apiErrorSchema,
                 403: apiErrorSchema,
                 404: apiErrorSchema,
-                416: apiErrorSchema,
+                416: { ...FileRangeErrorResponseSchema },
                 500: apiErrorSchema,
                 507: apiErrorSchema,
             },
@@ -47,47 +54,15 @@ const getFileByIdContentRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =>
                 applicationId,
                 fileId: request.params.fileId,
                 disposition: request.query.disposition,
-                range:
-                    request.query.offset === undefined
-                        ? request.headers[FILE_CONTENT_RANGE_HEADER]
-                        : { initialByte: request.query.offset },
+                range: selectFileContentRange(
+                    request.headers[FILE_CONTENT_RANGE_HEADER],
+                    request.query.offset
+                ),
             };
 
             const result = await getFileByIdContentHandler.execute(command);
 
-            return replyFromResult({
-                reply,
-                result,
-                failureMap: {
-                    file_content_byte_range_invalid: {
-                        body: {
-                            error: true,
-                            message:
-                                'The requested byte range is invalid or extends beyond the file content.',
-                        },
-                        statusCode: 416,
-                    },
-                    file_content_byte_range_required: {
-                        body: {
-                            error: true,
-                            message: 'A byte range is required for files larger than 5 MiB.',
-                        },
-                        statusCode: 416,
-                    },
-                    file_not_found: {
-                        body: { error: true, message: 'File not found' },
-                        statusCode: 404,
-                    },
-                    insufficient_file_bytes: {
-                        body: { error: true, message: 'Insufficient file bytes' },
-                        statusCode: 507,
-                    },
-                },
-                mapSuccess: ({ fileBuffer, headers }) => {
-                    reply.headers(toFileContentResponseHeaders(headers));
-                    return fileBuffer;
-                },
-            });
+            return replyFileContent(reply, result);
         },
     });
 };

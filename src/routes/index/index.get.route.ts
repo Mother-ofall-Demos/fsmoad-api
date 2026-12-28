@@ -8,9 +8,6 @@ const indexRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         method: 'GET',
         url: '/',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Get API status',
             description: 'API Index route',

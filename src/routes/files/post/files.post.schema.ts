@@ -4,23 +4,24 @@ import { SIMPLE_UPLOAD_HEADERS } from '../../../domain/constants/storage-engine/
 import {
     FileDTOSchema,
     FileMimeTypeSchema,
-    FileNameSchema,
-    FileNamespaceSchema,
+    FileNameForWriteSchema,
+    FileNamespaceForWriteSchema,
 } from '../../../domain/schemas/file/file.schema.ts';
 import { IdSchema } from '../../../domain/schemas/id.schema.ts';
-import { ParsedUploadSchema } from '../../../domain/schemas/storage-engine/simple-file-upload.schema.ts';
+import {
+    MultipartUploadFieldsSchema,
+    ParsedUploadSchema,
+} from '../../../domain/schemas/storage-engine/simple-file-upload.schema.ts';
 
 export const UploadSimpleFileBinaryHeadersSchema = z.object({
     [SIMPLE_UPLOAD_HEADERS.WORKSPACE_ID]: IdSchema,
-    [SIMPLE_UPLOAD_HEADERS.NAME]: FileNameSchema,
-    [SIMPLE_UPLOAD_HEADERS.NAMESPACE]: FileNamespaceSchema,
+    [SIMPLE_UPLOAD_HEADERS.NAME]: FileNameForWriteSchema,
+    [SIMPLE_UPLOAD_HEADERS.NAMESPACE]: FileNamespaceForWriteSchema,
     [SIMPLE_UPLOAD_HEADERS.MIME_TYPE]: FileMimeTypeSchema,
 });
 
-export const UploadSimpleFileMultipartFieldsSchema = z.object({
+export const UploadSimpleFileMultipartFieldsSchema = MultipartUploadFieldsSchema.extend({
     workspaceId: IdSchema,
-    name: FileNameSchema,
-    namespace: FileNamespaceSchema,
 });
 
 const uploadBodySchema = ParsedUploadSchema.extend({
@@ -48,8 +49,12 @@ export const UploadSimpleFileMultipartBodySchema = uploadBodySchema
             jsonSchema.properties = {
                 file: { type: 'string', format: 'binary' },
                 workspaceId: { type: 'string', format: 'uuid' },
-                name: { type: 'string' },
-                namespace: { type: 'string' },
+                name: { type: 'string', maxLength: FileNameForWriteSchema.maxLength! },
+                namespace: {
+                    type: 'string',
+                    maxLength: FileNamespaceForWriteSchema.maxLength!,
+                    description: 'At most 300 URL-encoded characters. Dot segments are reserved.',
+                },
             };
             jsonSchema.required = ['file', 'workspaceId', 'name', 'namespace'];
         },

@@ -19,8 +19,9 @@ const headUploadCommittedOffsetRoute: FastifyPluginAsyncZodOpenApi = async (fast
         prefixTrailingSlash: 'no-slash',
         config: { swagger: { exposeHeadRoute: true } },
         schema: {
-            action: 'Get upload session committed offset and total length',
-            description: 'Get the committed offset and total length of an upload session',
+            action: 'Get the upload resume offset and progress',
+            description:
+                'Get the next part start for PATCH, total committed bytes and declared upload length.',
             tags: [OPENAPI_TAGS.UPLOADS],
             params: HeadUploadCommittedOffsetPathParametersSchema,
             response: {
@@ -56,10 +57,12 @@ const headUploadCommittedOffsetRoute: FastifyPluginAsyncZodOpenApi = async (fast
                         statusCode: 404,
                     },
                 },
-                mapSuccess: ({ uploadOffset, uploadLength }) => {
+                mapSuccess: ({ uploadOffset, uploadCommittedBytes, uploadLength }) => {
                     reply.headers({
                         [UPLOAD_COMMITTED_OFFSET_HEADERS.UPLOAD_COMMITTED_OFFSET]:
                             uploadOffset.toString(),
+                        [UPLOAD_COMMITTED_OFFSET_HEADERS.UPLOAD_COMMITTED_BYTES]:
+                            uploadCommittedBytes.toString(),
                         [UPLOAD_COMMITTED_OFFSET_HEADERS.UPLOAD_LENGTH]: uploadLength.toString(),
                         'Cache-Control': 'no-store',
                     });

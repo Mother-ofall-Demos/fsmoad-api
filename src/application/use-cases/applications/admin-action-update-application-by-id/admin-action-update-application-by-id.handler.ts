@@ -43,7 +43,7 @@ export class AdminActionUpdateApplicationByIdHandler implements AdminActionUpdat
         );
 
         try {
-            const updatedApplication = await this.applicationsRepository.update(application);
+            const updatedApplication = await this.applicationsRepository.updateName(application);
             return success(toApplicationDTO(updatedApplication));
         } catch (error) {
             if (error instanceof EntityNotFoundError) {

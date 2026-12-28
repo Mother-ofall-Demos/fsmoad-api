@@ -162,6 +162,7 @@ describe('UploadSession', () => {
 
         // ASSERT
         expect(session.id).toBeInstanceOf(SessionId);
+        expect(session.partsOnDemand.value).toBe(false);
         expect(session).toMatchObject({
             id: {
                 value: sessionId,

@@ -21,6 +21,7 @@ export class UploadSessionModel
     declare public mimeType: UploadSessionRecord['mimeType'];
     declare public extension: UploadSessionRecord['extension'];
     declare public totalSizeBytes: UploadSessionRecord['totalSizeBytes'];
+    declare public partsOnDemand: boolean;
     declare public metadata: UploadSessionRecord['metadata'];
     declare public status: UploadSessionRecord['status'];
     declare public lastChunkUploadedId: UploadSessionRecord['lastChunkUploadedId'];
@@ -52,6 +53,7 @@ export function initUploadSessionModel(
             mimeType: { type: DataTypes.TEXT, allowNull: false },
             extension: { type: DataTypes.TEXT, allowNull: false },
             totalSizeBytes: { type: DataTypes.DECIMAL, allowNull: false },
+            partsOnDemand: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
             metadata: { type: DataTypes.JSONB, allowNull: false },
             status: { type: DataTypes.TEXT, allowNull: false },
             lastChunkUploadedId: { type: DataTypes.UUID, allowNull: true },

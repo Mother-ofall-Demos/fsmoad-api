@@ -50,7 +50,7 @@ describe('/v1/files', () => {
             contentPaths: {
                 v1: {
                     full: '/v1/files/my-workspace/documents/uploaded-file.txt',
-                    workspace: '/v1/files/my-workspace/uploaded-file.txt',
+                    workspace: null,
                 },
             },
         });

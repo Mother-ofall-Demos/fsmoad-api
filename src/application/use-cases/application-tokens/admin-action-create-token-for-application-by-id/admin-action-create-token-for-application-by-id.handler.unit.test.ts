@@ -214,7 +214,8 @@ describe('AdminActionCreateTokenForApplicationByIdHandler', () => {
             await expect(actual).rejects.toBe(error);
             expect(events.at(-1)).toBe('rollback');
             expect(applicationTokensRepository.insert).toHaveBeenCalledTimes(1);
-            expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+            expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
+            expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
         }
     );
 

@@ -3,6 +3,7 @@ import type { UPLOAD_SESSION_NOT_FOUND } from '../../../responses/upload-session
 
 interface GetUploadCommittedOffsetSuccessResult {
     uploadOffset: bigint;
+    uploadCommittedBytes: bigint;
     uploadLength: bigint;
 }
 

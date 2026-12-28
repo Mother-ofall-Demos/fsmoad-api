@@ -6,6 +6,19 @@ import { Name as WorkspaceName } from '../workspace/name.vo.ts';
 import { Name } from './name.vo.ts';
 
 describe('File Name', () => {
+    test('limits new names without preventing reconstitution of older ones', () => {
+        // ARRANGE
+        const name = 'x'.repeat(301);
+
+        // ACT
+        const stored = Name.from(name);
+
+        // ASSERT
+        expect(stored.value).toBe(name);
+        expect(() => Name.forWrite(name)).toThrow(DomainError);
+        expect(Name.forWrite(name.slice(1)).value).toHaveLength(300);
+    });
+
     test('generates and rehydrates file names', () => {
         // ARRANGE
         const generator = new NameGeneratorService();

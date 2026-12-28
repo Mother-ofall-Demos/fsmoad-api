@@ -16,9 +16,6 @@ const revokeApplicationTokenByIdForApplicationByIdRoute: FastifyPluginAsyncZodOp
         method: 'PATCH',
         url: '/:applicationId/tokens/:tokenId/revoke',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Revoke an application token',
             description:

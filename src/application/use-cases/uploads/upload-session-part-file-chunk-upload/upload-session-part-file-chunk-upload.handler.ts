@@ -3,6 +3,7 @@ import type { UpdateSessionFileChunk } from '../../../../domain/entities/upload-
 import type { UploadSession } from '../../../../domain/entities/upload-session/session.entity.ts';
 import { StorageEngineObjectNotFoundError } from '../../../../domain/errors/storage-engine.errors.ts';
 import type { DbTransactionPort } from '../../../../domain/ports/db-transaction.port.ts';
+import type { StorageGeneratorPort } from '../../../../domain/ports/storage/generator.port.ts';
 import type { StorageEnginePort } from '../../../../domain/ports/storage/handler.port.ts';
 import type { UploadSessionFileChunksRepositoryPort } from '../../../../domain/ports/upload-session-file-chunks-repository.port.ts';
 import type { UploadSessionsRepositoryPort } from '../../../../domain/ports/upload-sessions-repository.port.ts';
@@ -20,6 +21,7 @@ import {
     UPLOAD_SESSION_NOT_FOUND,
     UPLOAD_SESSION_PART_NOT_FOUND,
 } from '../../../responses/upload-sessions.responses.ts';
+import { plannedPart, plannedPartNumber } from '../../../shared/upload-part-plan.ts';
 import type { UploadSessionPartFileChunkUploadCommand } from './upload-session-part-file-chunk-upload.command.ts';
 import {
     INVALID_UPLOAD_SESSION_PART,
@@ -38,18 +40,20 @@ interface UploadPartRepositories {
 interface UploadPartDependencies {
     dbTransaction: DbTransactionPort<UploadPartRepositories>;
     storageHandlerService: StorageEnginePort;
+    storageGeneratorService: StorageGeneratorPort;
     utcDateService: UtcDatePort;
 }
 
 interface UploadPartPersistence {
     upload: UploadSession;
     chunk: UpdateSessionFileChunk;
+    isNew: boolean;
     chunkData: Buffer;
     existing: Buffer | null;
 }
 
 type UploadPartMetadataResult = Result<
-    UpdateSessionFileChunk,
+    Pick<UploadPartPersistence, 'chunk' | 'isNew'>,
     typeof INVALID_UPLOAD_SESSION_PART | typeof UPLOAD_SESSION_PART_NOT_FOUND
 >;
 
@@ -93,12 +97,13 @@ export class UploadSessionPartFileChunkUploadHandler implements UploadSessionPar
 
                 const partMetadata = await this.getPartMetadata(
                     command,
+                    upload,
                     uploadSessionFileChunksRepository
                 );
                 if (!partMetadata.ok) {
                     return partMetadata;
                 }
-                const chunk = partMetadata.value;
+                const { chunk, isNew } = partMetadata.value;
                 if (chunk.status.value === UPLOAD_SESSION_CHUNK_STATUS.ABORTED) {
                     return failure(UPLOAD_SESSION_CANNOT_ACCEPT_PART);
                 }
@@ -129,7 +134,7 @@ export class UploadSessionPartFileChunkUploadHandler implements UploadSessionPar
                 }
 
                 return this.persistPart(
-                    { upload, chunk, chunkData: command.chunkData, existing },
+                    { upload, chunk, isNew, chunkData: command.chunkData, existing },
                     { uploadSessionsRepository, uploadSessionFileChunksRepository }
                 );
             }
@@ -138,22 +143,25 @@ export class UploadSessionPartFileChunkUploadHandler implements UploadSessionPar
 
     private async getPartMetadata(
         command: UploadSessionPartFileChunkUploadCommand,
+        upload: UploadSession,
         uploadSessionFileChunksRepository: UploadSessionFileChunksRepositoryPort
     ): Promise<UploadPartMetadataResult> {
-        const uploadId = UploadSessionId.from(command.uploadSessionId);
+        const uploadId = upload.id;
         let chunk: UpdateSessionFileChunk | null;
+        let identifier: { partNumber?: number; partId?: string; partOffset?: bigint };
 
         if (command.partNumber !== undefined && PartSign.isValid(command.partNumber)) {
+            identifier = { partNumber: command.partNumber };
             chunk = await uploadSessionFileChunksRepository.findByPartSign(
                 uploadId,
                 PartSign.from(command.partNumber)
             );
         } else if (command.partId !== undefined && UploadSessionPartId.isValid(command.partId)) {
-            chunk = await uploadSessionFileChunksRepository.findById(
-                uploadId,
-                UploadSessionPartId.from(command.partId)
-            );
+            const partId = UploadSessionPartId.from(command.partId);
+            identifier = { partId: partId.value };
+            chunk = await uploadSessionFileChunksRepository.findById(uploadId, partId);
         } else if (command.partOffset !== undefined && InitialByte.isValid(command.partOffset)) {
+            identifier = { partOffset: command.partOffset };
             chunk = await uploadSessionFileChunksRepository.findByPartOffset(
                 uploadId,
                 InitialByte.from(command.partOffset)
@@ -162,11 +170,17 @@ export class UploadSessionPartFileChunkUploadHandler implements UploadSessionPar
             return failure(INVALID_UPLOAD_SESSION_PART);
         }
 
-        return chunk ? success(chunk) : failure(UPLOAD_SESSION_PART_NOT_FOUND);
+        if (chunk) return success({ chunk, isNew: false });
+        const number = upload.partsOnDemand.value ? plannedPartNumber(upload, identifier) : null;
+        if (number === null) return failure(UPLOAD_SESSION_PART_NOT_FOUND);
+        return success({
+            chunk: plannedPart(upload, number, this.dependencies.storageGeneratorService),
+            isNew: true,
+        });
     }
 
     private async persistPart(
-        { upload, chunk, chunkData, existing }: UploadPartPersistence,
+        { upload, chunk, isNew, chunkData, existing }: UploadPartPersistence,
         { uploadSessionsRepository, uploadSessionFileChunksRepository }: UploadPartRepositories
     ): Promise<UploadSessionPartFileChunkUploadResult> {
         const { storageHandlerService, utcDateService } = this.dependencies;
@@ -186,7 +200,9 @@ export class UploadSessionPartFileChunkUploadHandler implements UploadSessionPar
 
             chunk.complete(utcDateService);
             upload.recordChunkUpload(chunk, utcDateService);
-            const persisted = await uploadSessionFileChunksRepository.update(upload.id, chunk);
+            const persisted = isNew
+                ? await uploadSessionFileChunksRepository.insert(upload.id, chunk)
+                : await uploadSessionFileChunksRepository.update(upload.id, chunk);
             await uploadSessionsRepository.update({ applicationId: upload.applicationId }, upload);
             return success(toUploadSessionFileChunkDTO(persisted));
         } catch (error) {

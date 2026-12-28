@@ -22,7 +22,9 @@ describe('AdminActionDeleteApplicationByIdHandler', () => {
             Id.from(applicationId)
         );
 
-        expect(applicationsRepository.update).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateName).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateStatus).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateQuota).not.toHaveBeenCalled();
     });
 
     test('normalizes an uppercase application ID before deleting', async () => {

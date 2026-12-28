@@ -45,7 +45,7 @@ export class AdminActionUpdateApplicationStatusByIdHandler implements AdminActio
         );
 
         try {
-            const updatedApplication = await this.applicationsRepository.update(application);
+            const updatedApplication = await this.applicationsRepository.updateStatus(application);
             return success(toApplicationDTO(updatedApplication));
         } catch (error) {
             if (error instanceof EntityNotFoundError) {

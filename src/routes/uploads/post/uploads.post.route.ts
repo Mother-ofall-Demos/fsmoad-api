@@ -3,7 +3,9 @@ import type { FastifyPluginAsyncZodOpenApi, FastifyZodOpenApiSchema } from 'fast
 import { OPENAPI_TAGS } from '../../../api/shared/openapi-tags.ts';
 import { replyFromResult } from '../../../api/shared/respond.ts';
 import type { CreateUploadSessionCommand } from '../../../application/use-cases/uploads/create-upload-session/create-upload-session.command.ts';
+import { NOT_MUCH_QUOTA_TO_BE_RESERVED } from '../../../application/use-cases/uploads/create-upload-session/create-upload-session.result.ts';
 import { APPLICATION_ID_REQUEST_PROPERTY } from '../../../domain/constants/application.constants.ts';
+import { failure } from '../../../domain/shared/result.shared.ts';
 import { apiErrorSchema } from '../../../schemas/error.schema.ts';
 import {
     CreateUploadSessionRequestBodySchema,
@@ -30,8 +32,8 @@ const createUploadSessionRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
                 403: apiErrorSchema,
                 404: apiErrorSchema,
                 409: apiErrorSchema,
-                413: apiErrorSchema,
                 415: apiErrorSchema,
+                429: apiErrorSchema,
                 500: apiErrorSchema,
                 507: apiErrorSchema,
             },
@@ -43,13 +45,16 @@ const createUploadSessionRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
                 'createUploadSessionHandler'
             );
 
-            const command: CreateUploadSessionCommand = {
-                ...request.body,
-                applicationId,
-                autoConfigName: request.query.autoConfigName,
-            };
-
-            const result = await createUploadSessionHandler.execute(command);
+            const { totalSizeBytes } = request.body;
+            const result =
+                totalSizeBytes === null
+                    ? failure(NOT_MUCH_QUOTA_TO_BE_RESERVED)
+                    : await createUploadSessionHandler.execute({
+                          ...request.body,
+                          totalSizeBytes,
+                          applicationId,
+                          autoConfigName: request.query.autoConfigName,
+                      } satisfies CreateUploadSessionCommand);
 
             return replyFromResult({
                 reply,
@@ -66,6 +71,15 @@ const createUploadSessionRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
                     not_much_quota_to_be_reserved: {
                         body: { error: true, message: 'Not enough quota to reserve upload' },
                         statusCode: 507,
+                    },
+                    too_many_outstanding_uploads: {
+                        body: { error: true, message: 'Too many outstanding upload sessions' },
+                        statusCode: 409,
+                    },
+                    upload_creation_busy: {
+                        body: { error: true, message: 'Too many concurrent upload creations' },
+                        statusCode: 429,
+                        headers: { 'Retry-After': '1' },
                     },
                     unsupported_file_type: {
                         body: { error: true, message: 'Unknown or unsupported file type' },

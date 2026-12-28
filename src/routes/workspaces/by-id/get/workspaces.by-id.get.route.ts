@@ -14,7 +14,6 @@ const getWorkspaceByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         method: 'GET',
         url: '/:workspaceId',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get a workspace by ID',
             description: 'Get a workspace by ID for the authenticated application',

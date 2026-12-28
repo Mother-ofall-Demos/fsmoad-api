@@ -21,7 +21,6 @@ import type { ZodType } from 'zod';
 import {
     STORAGE_GENERATOR_FILE_CHECKSUM_DIGEST,
     STORAGE_GENERATOR_FILE_CHECKSUM_HASH_ALGORITHM,
-    STORAGE_GENERATOR_STAGE_PART_CONSTANT_ROW_FORMAT,
 } from '../../../domain/constants/storage-engine/generator.contants.ts';
 import {
     STORAGE_ENGINE_FANOUT_DIRECTORY_CREATE_PATH_MODE,
@@ -62,8 +61,7 @@ import { IdSchema } from '../../../domain/schemas/id.schema.ts';
 import { StorageObjectNameSchema } from '../../../domain/schemas/storage-engine/object.schema.ts';
 import { UploadSessionFileChunkObjectIdSchema } from '../../../domain/schemas/upload-session/file-chunk.schema.ts';
 import type { FileContentByteRange } from '../../../domain/types/storage-engine/file-content-byte-range.types.ts';
-
-const MAX_UPLOAD_PARTS = 10 ** STORAGE_GENERATOR_STAGE_PART_CONSTANT_ROW_FORMAT.length - 1;
+import { assertStorageVolume } from './storage-volume.ts';
 
 function hasErrorCode(error: unknown, code: string): boolean {
     return error instanceof Error && 'code' in error && error.code === code;
@@ -96,15 +94,19 @@ export class LocalStorageEngineService implements StorageEnginePort {
     private readonly storageGeneratorService: StorageGeneratorPort;
     private readonly stagingPartition: PartitionDirectory;
     private readonly objectsPartition: PartitionDirectory;
+    private readonly requiredVolume?: string;
 
     constructor({
         storageGeneratorService,
         storagePath,
+        requireVolume = false,
     }: {
         storageGeneratorService: StorageGeneratorPort;
         storagePath: string;
+        requireVolume?: boolean;
     }) {
         this.storageGeneratorService = storageGeneratorService;
+        this.requiredVolume = requireVolume ? storagePath : undefined;
 
         // inside constructor there are the definitions of the local storage engine contracts
         this.stagingPartition = {
@@ -121,6 +123,7 @@ export class LocalStorageEngineService implements StorageEnginePort {
 
     /** Writes the file under the given object name and fails if that name already exists. */
     async write(file: Buffer, objectName: string, partition: StoragePartition): Promise<void> {
+        if (this.requiredVolume) await assertStorageVolume(this.requiredVolume);
         const directory = this.getPartitionDirectory(partition);
         const objectPath = this.resolveObjectPath(objectName, directory);
         if (file.length > MAX_BUFFER_UPLOAD_SIZE) {
@@ -263,6 +266,7 @@ export class LocalStorageEngineService implements StorageEnginePort {
     }
 
     async remove(objectName: string, partition: StoragePartition): Promise<void> {
+        if (this.requiredVolume) await assertStorageVolume(this.requiredVolume);
         const objectPath = this.resolveObjectPath(
             objectName,
             this.getPartitionDirectory(partition)
@@ -299,14 +303,11 @@ export class LocalStorageEngineService implements StorageEnginePort {
         totalParts: number,
         preparingRelease: boolean
     ): Promise<string> {
+        if (this.requiredVolume) await assertStorageVolume(this.requiredVolume);
         if (!IdSchema.safeParse(uploadId).success) {
             throw new StorageEngineInvalidObjectNameError();
         }
-        if (
-            !Number.isSafeInteger(totalParts) ||
-            totalParts < (preparingRelease ? 0 : 1) ||
-            totalParts > MAX_UPLOAD_PARTS
-        ) {
+        if (!Number.isSafeInteger(totalParts) || totalParts < (preparingRelease ? 0 : 1)) {
             throw new StorageEngineInvalidUploadPartCountError();
         }
 
@@ -350,6 +351,7 @@ export class LocalStorageEngineService implements StorageEnginePort {
         objectName: string,
         expected?: UploadReleaseEvidence
     ): Promise<void> {
+        if (this.requiredVolume) await assertStorageVolume(this.requiredVolume);
         if (!IdSchema.safeParse(uploadId).success) {
             throw new StorageEngineInvalidObjectNameError();
         }
@@ -386,6 +388,7 @@ export class LocalStorageEngineService implements StorageEnginePort {
     }
 
     async deleteUploadParts(uploadId: string): Promise<void> {
+        if (this.requiredVolume) await assertStorageVolume(this.requiredVolume);
         if (!IdSchema.safeParse(uploadId).success) {
             throw new StorageEngineInvalidObjectNameError();
         }

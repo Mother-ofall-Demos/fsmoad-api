@@ -14,7 +14,9 @@ export const UploadSessionFileChunkTotalCommittedOffsetSchema = z.bigint().nonne
 export const UploadSessionFileChunkStatusSchema = z.enum(UPLOAD_SESSION_CHUNK_STATUS);
 export const UploadSessionFileChunkObjectIdSchema = z
     .string()
-    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/upload-\d{10}\.part$/i);
+    .regex(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/upload-(?:\d{10}|[1-9]\d{10,15})\.part$/i
+    );
 export const UploadSessionFileChunkCreatedAtSchema = z.date();
 export const UploadSessionFileChunkLastCompletedAtSchema = z.date();
 

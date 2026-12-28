@@ -16,7 +16,6 @@ const updateWorkspaceByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
         method: 'PUT',
         url: '/:workspaceId',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Replace workspace details',
             description: 'Replace workspace details for the authenticated application',

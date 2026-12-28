@@ -57,7 +57,9 @@ const headFileByIdContentRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
                     },
                 },
                 mapSuccess: (headers) => {
-                    reply.headers(toFileContentResponseHeaders(headers));
+                    reply
+                        .headers(toFileContentResponseHeaders(headers))
+                        .header('Accept-Ranges', 'bytes');
                     return null;
                 },
             });

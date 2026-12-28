@@ -8,6 +8,7 @@ import { LiveHealthService } from '../../application/services/health/live-health
 import { ReadyHealthService } from '../../application/services/health/ready-health.service.ts';
 import { StorageGeneratorService } from '../../application/services/storage/generator.service.ts';
 import { SystemQuotaService } from '../../application/services/system-quota/system-quota.service.ts';
+import { UploadCreationLimiter } from '../../application/services/uploads/upload-creation-limiter.ts';
 import { STORAGE_ENGINE_OBJECTS_DIRECTORY } from '../../domain/constants/storage-engine/handler.constants.ts';
 import { SequelizeHealthCheckService } from '../../infrastructure/db/health/sequelize-health-check.service.ts';
 import { SequelizeStorageLockService } from '../../infrastructure/db/locks/sequelize-storage-lock.service.ts';
@@ -52,6 +53,10 @@ export function registerServices(container: AwilixContainer<Cradle>): void {
             ({ appConfig, logger }: Cradle) =>
                 withStorageHealthLogging(
                     new LocalDirectoryHealthCheckService({
+                        requiredVolume:
+                            appConfig.NODE_ENV === 'production'
+                                ? appConfig.storage.path
+                                : undefined,
                         directoryPath: path.join(
                             appConfig.storage.path,
                             STORAGE_ENGINE_OBJECTS_DIRECTORY
@@ -66,6 +71,10 @@ export function registerServices(container: AwilixContainer<Cradle>): void {
             ({ appConfig, logger }: Cradle) =>
                 withStorageHealthLogging(
                     new LocalDirectoryHealthCheckService({
+                        requiredVolume:
+                            appConfig.NODE_ENV === 'production'
+                                ? appConfig.storage.path
+                                : undefined,
                         directoryPath: path.join(appConfig.storage.path, 'staging'),
                     }),
                     logger.child({ category: 'storage' }),
@@ -78,7 +87,10 @@ export function registerServices(container: AwilixContainer<Cradle>): void {
         diskSpaceService: asFunction(
             ({ appConfig, logger }: Cradle) =>
                 withDiskSpaceLogging(
-                    new LocalDiskSpaceService({ storagePath: appConfig.storage.path }),
+                    new LocalDiskSpaceService({
+                        storagePath: appConfig.storage.path,
+                        requireVolume: appConfig.NODE_ENV === 'production',
+                    }),
                     logger.child({ category: 'storage' })
                 ),
             { lifetime: Lifetime.SINGLETON }
@@ -109,6 +121,7 @@ export function registerServices(container: AwilixContainer<Cradle>): void {
                 withStorageLogging(
                     new LocalStorageEngineService({
                         storagePath: appConfig.storage.path,
+                        requireVolume: appConfig.NODE_ENV === 'production',
                         storageGeneratorService,
                     }),
                     logger.child({ category: 'storage' })
@@ -116,6 +129,7 @@ export function registerServices(container: AwilixContainer<Cradle>): void {
             { lifetime: Lifetime.SINGLETON }
         ),
         semaphore: asClass(Semaphore, { lifetime: Lifetime.SINGLETON }),
+        uploadCreationLimiter: asClass(UploadCreationLimiter, { lifetime: Lifetime.SINGLETON }),
         uploadSessionsLock: asClass(UploadSessionsLockService, { lifetime: Lifetime.SINGLETON }),
     });
 }

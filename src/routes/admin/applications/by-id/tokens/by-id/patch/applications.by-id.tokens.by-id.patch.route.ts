@@ -17,9 +17,6 @@ const updateApplicationTokenByIdForApplicationByIdRoute: FastifyPluginAsyncZodOp
         method: 'PATCH',
         url: '/:applicationId/tokens/:tokenId',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Update an application token name',
             description:

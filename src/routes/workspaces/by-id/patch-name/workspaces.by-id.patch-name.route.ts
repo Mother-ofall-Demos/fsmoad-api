@@ -17,7 +17,6 @@ const updateWorkspaceNameRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
         method: 'PATCH',
         url: '/:workspaceId/name',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Update a workspace name',
             description: 'Update a workspace name for the authenticated application',

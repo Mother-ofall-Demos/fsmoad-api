@@ -22,7 +22,7 @@ export async function auditRequests(request: FastifyRequest): Promise<void> {
     const pending = auditWaits.get(request);
     if (pending) return pending;
 
-    const operation = writeAudit(request);
+    const operation = request.server.trackAuditWrite(() => writeAudit(request));
     const wait =
         request.routeOptions.config?.waitForAudit === false
             ? Promise.resolve()
@@ -63,19 +63,18 @@ async function writeAudit(request: FastifyRequest): Promise<void> {
             requestId: request.id,
             applicationId,
             method: request.method,
-            url: request.url,
             is404: request.is404,
             routePattern: request.routeOptions.url,
             action: request.routeOptions.schema?.action,
             params: request.params,
             query: request.query,
-            body: request.body,
         });
 
         await withAuditScope(request, (scope) =>
             scope.resolve('createRequestLogHandler').execute(decision)
         );
     } catch (error) {
+        request.server.auditStats.failed++;
         request.log.warn(
             { err: error, method: request.method, routePattern: request.routeOptions.url },
             'Audit log write failed'

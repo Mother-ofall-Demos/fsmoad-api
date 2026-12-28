@@ -3,6 +3,7 @@ import { lstat, readdir, statfs } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { DiskSpacePort, DiskSpaceSnapshot } from '../../../domain/ports/disk-space.port.ts';
+import { assertStorageVolume } from './storage-volume.ts';
 
 function isMissing(error: unknown): boolean {
     return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -11,9 +12,17 @@ function isMissing(error: unknown): boolean {
 /** Read-only measurements of the filesystem containing the trusted, configured storage root. */
 export class LocalDiskSpaceService implements DiskSpacePort {
     private readonly storagePath: string;
+    private readonly requireVolume: boolean;
 
-    constructor({ storagePath }: { storagePath: string }) {
+    constructor({
+        storagePath,
+        requireVolume = false,
+    }: {
+        storagePath: string;
+        requireVolume?: boolean;
+    }) {
         this.storagePath = storagePath;
+        this.requireVolume = requireVolume;
     }
 
     /**
@@ -40,6 +49,7 @@ export class LocalDiskSpaceService implements DiskSpacePort {
      * @returns A snapshot containing used and available disk space, in bytes.
      */
     public async getSpace(): Promise<DiskSpaceSnapshot> {
+        if (this.requireVolume) await assertStorageVolume(this.storagePath);
         const usedBytes = await this.getUsedBytes();
         // Sample free space after scanning usage, as close to the caller's action as possible.
         const availableBytes = await this.getAvailableDiskSpace();

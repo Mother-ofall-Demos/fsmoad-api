@@ -5,14 +5,14 @@ export interface AuditContext {
     requestId: string;
     applicationId?: string | null;
     method: string;
-    url: string;
     is404: boolean;
     routePattern?: string;
 }
 
 export function resolveAuditContext(context: AuditContext) {
     const { applicationId, routePattern } = context;
-    const actualEndpoint = context.url.split('?')[0]!;
+    const endpoint =
+        !context.is404 && routePattern && routePattern.length <= 256 ? routePattern : '*';
 
     return {
         requestId: context.requestId,
@@ -23,7 +23,6 @@ export function resolveAuditContext(context: AuditContext) {
                 ? applicationId
                 : null,
         method: context.method.toUpperCase(),
-        endpoint: context.is404 ? actualEndpoint : (routePattern ?? actualEndpoint),
-        actualEndpoint,
+        endpoint,
     };
 }

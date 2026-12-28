@@ -15,7 +15,7 @@ describe('data.database.integrations.config', () => {
         const environment = {
             env: false,
             dotenv: false,
-            data: { NODE_ENV: 'production', ADMIN_AUTH_TOKEN: 'test-admin-token' },
+            data: { NODE_ENV: 'production', ADMIN_AUTH_TOKEN: 'generated-token-fixture' },
         };
         // ACT
         const actual = () =>

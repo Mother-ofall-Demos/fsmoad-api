@@ -6,3 +6,4 @@ export const WORKSPACES_TABLE = 'workspaces';
 export const FILES_TABLE = 'files';
 export const UPLOAD_SESSIONS_TABLE = 'upload_sessions';
 export const UPLOAD_SESSION_FILE_CHUNKS_TABLE = 'upload_session_file_chunks';
+export const PENDING_OBJECT_DELETIONS_TABLE = 'pending_object_deletions';

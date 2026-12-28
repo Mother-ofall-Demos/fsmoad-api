@@ -1,4 +1,3 @@
-import { StorageGeneratorService } from '../../../../src/application/services/storage/generator.service.ts';
 import type { CreateWorkspaceCommand } from '../../../../src/application/use-cases/workspaces/create-workspace/create-workspace.command.ts';
 import { CreateWorkspaceHandler } from '../../../../src/application/use-cases/workspaces/create-workspace/create-workspace.handler.ts';
 import { DeleteWorkspaceByIdHandler } from '../../../../src/application/use-cases/workspaces/delete-workspace-by-id/delete-workspace-by-id.handler.ts';
@@ -15,11 +14,11 @@ import { createApplication } from '../../factories/application.helper.ts';
 import { createWorkspace } from '../../factories/workspace.helper.ts';
 import { createMockApplicationsRepository } from '../../repositories/applications.helper.ts';
 import { createMockFilesRepository } from '../../repositories/files.helper.ts';
+import { createMockPendingObjectDeletions } from '../../repositories/pending-object-deletions.helper.ts';
 import { createMockUploadSessionsRepository } from '../../repositories/upload-sessions.helper.ts';
 import { createMockWorkspacesRepository } from '../../repositories/workspaces.helper.ts';
 import { createMockDigitsGenerator } from '../../services/digits-generator.helper.ts';
 import { createMockIdGenerator } from '../../services/id-generator.helper.ts';
-import { createMockLocalStorageEngineService } from '../../services/local-storage-engine.helper.ts';
 import { createMockStorageLock } from '../../services/storage-lock.helper.ts';
 import { createMockUtcDateService } from '../../services/utc-date.helper.ts';
 import { createHandlerFixture } from '../../shared/handler-fixture.helper.ts';
@@ -34,7 +33,7 @@ export function createDeleteWorkspaceByIdFixture() {
     const applicationsRepository = createMockApplicationsRepository();
     const storageLock = createMockStorageLock();
     const events: string[] = [];
-    const storageHandlerService = createMockLocalStorageEngineService();
+    const pendingObjectDeletions = createMockPendingObjectDeletions();
     const digitsGenerator = createMockDigitsGenerator('1234');
     const now = new Date('2026-11-12T10:00:00.000Z');
     applicationsRepository.findByIdForUpdate.mockResolvedValue(application);
@@ -48,6 +47,7 @@ export function createDeleteWorkspaceByIdFixture() {
                 applicationsRepository,
                 filesRepository,
                 uploadSessionsRepository,
+                pendingObjectDeletions,
                 storageLock,
                 workspacesRepository,
                 utcDateService: createMockUtcDateService(() => now),
@@ -55,8 +55,6 @@ export function createDeleteWorkspaceByIdFixture() {
             events
         ),
         digitsGenerator,
-        storageGeneratorService: new StorageGeneratorService(),
-        storageHandlerService,
     });
     const command = {
         applicationId: workspace.applicationId.value.toUpperCase(),
@@ -78,7 +76,7 @@ export function createDeleteWorkspaceByIdFixture() {
         uploadSessionsRepository,
         applicationsRepository,
         storageLock,
-        storageHandlerService,
+        pendingObjectDeletions,
         digitsGenerator,
         now,
         events,

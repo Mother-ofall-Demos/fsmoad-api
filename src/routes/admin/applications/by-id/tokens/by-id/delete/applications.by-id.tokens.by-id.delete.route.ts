@@ -16,9 +16,6 @@ const deleteApplicationTokenByIdForApplicationByIdRoute: FastifyPluginAsyncZodOp
         method: 'DELETE',
         url: '/:applicationId/tokens/:tokenId',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Permanently delete an application token',
             description:

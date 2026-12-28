@@ -1,14 +1,16 @@
 import * as z from 'zod';
 
 import { IdSchema } from '../../../../domain/schemas/id.schema.ts';
-import { SlugSchema } from '../../../../domain/schemas/slug.schema.ts';
-import { WorkspaceDTOSchema } from '../../../../domain/schemas/workspace/workspace.schema.ts';
+import {
+    WorkspaceDTOSchema,
+    WorkspaceSlugForWriteSchema,
+} from '../../../../domain/schemas/workspace/workspace.schema.ts';
 
 export const UpdateWorkspaceSlugPathParametersSchema = z
     .object({ workspaceId: IdSchema })
     .meta({ id: 'UpdateWorkspaceSlugPathParametersSchema' });
 export const UpdateWorkspaceSlugRequestBodySchema = z
-    .object({ slug: SlugSchema })
+    .object({ slug: WorkspaceSlugForWriteSchema })
     .meta({ id: 'UpdateWorkspaceSlugRequestBodySchema' });
 export const UpdateWorkspaceSlugRequestQuerySchema = z
     .object({

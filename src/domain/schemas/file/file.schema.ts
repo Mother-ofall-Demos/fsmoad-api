@@ -1,5 +1,6 @@
 import * as z from 'zod';
 
+import { MAX_PATH_PARAMETER_LENGTH } from '../../constants/api.constants.ts';
 import { FILE_CONTENT_ROUTES } from '../../constants/file.constants.ts';
 import { IdSchema } from '../../schemas/id.schema.ts';
 import { NameSchema } from '../../schemas/name.schema.ts';
@@ -7,13 +8,22 @@ import {
     NonnegativeIntegerStringSchema,
     PersistedNonnegativeBigIntSchema,
 } from '../../schemas/nonnegative-integer.schema.ts';
-import { SlugSchema } from '../../schemas/slug.schema.ts';
 import { FILE_STATUS } from '../../types/file/status.type.ts';
-import { WorkspaceDTOSchema } from '../workspace/workspace.schema.ts';
+import { WorkspaceDTOSchema, WorkspaceSlugForWriteSchema } from '../workspace/workspace.schema.ts';
 
 export const FileObjectIdSchema = z.uuid();
 export const FileNameSchema = NameSchema;
 export const FileNamespaceSchema = z.string().min(1).max(64);
+// Persisted records can predate the download path limits.
+export const FileNameForWriteSchema = FileNameSchema.max(MAX_PATH_PARAMETER_LENGTH);
+export const FileNamespaceForWriteSchema = FileNamespaceSchema.refine(
+    (value) =>
+        value !== '.' &&
+        value !== '..' &&
+        !/[\0\uD800-\uDFFF]/u.test(value) &&
+        encodeURIComponent(value).length <= MAX_PATH_PARAMETER_LENGTH,
+    'Use a valid namespace of at most 300 URL-encoded characters, excluding dot segments.'
+);
 export const FileMimeTypeSchema = z
     .string()
     .regex(
@@ -36,9 +46,12 @@ export const FilePurgedAtSchema = z.date().nullable();
 export const FileSearchTermSchema = z.string().min(1);
 
 const contentPathParameters: Record<string, z.ZodString> = {
-    ':workspaceSlug': SlugSchema,
-    ':namespace': z.string().regex(/^(?:[a-zA-Z0-9_.!~*'()-]|%[a-fA-F0-9]{2})+$/),
-    ':fileName': FileNameSchema,
+    ':workspaceSlug': WorkspaceSlugForWriteSchema,
+    ':namespace': z
+        .string()
+        .max(MAX_PATH_PARAMETER_LENGTH)
+        .regex(/^(?:[a-zA-Z0-9_.!~*'()-]|%[a-fA-F0-9]{2})+$/),
+    ':fileName': FileNameForWriteSchema,
     ':extension': FileExtensionSchema,
 };
 
@@ -58,8 +71,13 @@ function createVersionContentPathsSchema({
     workspace: string;
 }) {
     return z.strictObject({
-        full: createContentPathSchema(`${prefix}${full}`).nullable(),
-        workspace: createContentPathSchema(`${prefix}${workspace}`).nullable(),
+        full: createContentPathSchema(`${prefix}${full}`).nullable().meta({
+            description: 'Download path including the namespace, when available.',
+        }),
+        workspace: createContentPathSchema(`${prefix}${workspace}`).nullable().meta({
+            deprecated: true,
+            description: 'Always null. The namespace-free path can match several files.',
+        }),
     });
 }
 

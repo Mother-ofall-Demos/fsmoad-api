@@ -14,7 +14,6 @@ const getApplicationReservedStorageByIdRoute: FastifyPluginAsyncZodOpenApi = asy
         method: 'GET',
         url: '/:applicationId/storage/reserved',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get reserved storage for an application by ID',
             description:

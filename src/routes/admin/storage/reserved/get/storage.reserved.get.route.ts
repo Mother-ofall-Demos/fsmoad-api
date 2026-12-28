@@ -10,7 +10,6 @@ const getReservedStorageRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =>
         method: 'GET',
         url: '/reserved',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get total reserved storage across all applications',
             description:

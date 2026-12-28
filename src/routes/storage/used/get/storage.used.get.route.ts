@@ -12,7 +12,6 @@ const getApplicationUsedStorageRoute: FastifyPluginAsyncZodOpenApi = async (fast
         method: 'GET',
         url: '/used',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get used storage for the authenticated application',
             description:

@@ -32,6 +32,28 @@ const { id: uploadSessionId, applicationId } = createUploadSessionRecord();
 const command = { applicationId, uploadSessionId, partNumber: 1, chunkData: Buffer.from('abc') };
 
 describe('UploadSessionPartFileChunkUploadHandler', () => {
+    test('inserts a later part on its first write and compensates an insert failure', async () => {
+        // ARRANGE
+        const upload = createUploadSession({ totalSizeBytes: '524288003', partsOnDemand: true });
+        const { handler, uploadSessionFileChunksRepository, storage, events } =
+            createUploadSessionPartFileChunkUploadFixture(upload);
+        uploadSessionFileChunksRepository.findByPartSign.mockResolvedValue(null);
+        const error = new Error('Part insert failed');
+        uploadSessionFileChunksRepository.insert.mockRejectedValueOnce(error);
+
+        // ACT
+        const result = handler.execute({ ...command, partNumber: 101 });
+
+        // ASSERT
+        await expect(result).rejects.toBe(error);
+        expect(storage.remove).toHaveBeenCalledExactlyOnceWith(
+            `${uploadSessionId}/upload-0000000101.part`,
+            'staging'
+        );
+        expect(events).toEqual(['begin', 'rollback']);
+        expect(uploadSessionFileChunksRepository.update).not.toHaveBeenCalled();
+    });
+
     test('locks the owning session, stages bytes, and persists both progress records before commit', async () => {
         // ARRANGE
         const {

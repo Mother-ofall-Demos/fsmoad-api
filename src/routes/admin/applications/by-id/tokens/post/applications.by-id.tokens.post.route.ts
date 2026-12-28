@@ -17,9 +17,6 @@ const createNewApplicationTokenByApplicationIdRoute: FastifyPluginAsyncZodOpenAp
         method: 'POST',
         url: '/:applicationId/tokens',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Create a token for an application by ID',
             description:

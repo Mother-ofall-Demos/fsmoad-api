@@ -1,4 +1,4 @@
-import type { FileContentByteRange } from '../../../../domain/types/storage-engine/file-content-byte-range.types.ts';
+import type { FileContentRangeRequest } from '../../../../domain/types/storage-engine/file-content-byte-range.types.ts';
 import type { FileContentDisposition } from '../../../../domain/types/storage-engine/file-content-disposition.types.ts';
 
 export interface GetFileByIdContentCommand {
@@ -6,5 +6,5 @@ export interface GetFileByIdContentCommand {
     workspaceId?: string;
     fileId: string;
     disposition: FileContentDisposition;
-    range?: FileContentByteRange;
+    range?: FileContentRangeRequest;
 }

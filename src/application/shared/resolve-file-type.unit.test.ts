@@ -19,6 +19,22 @@ describe('resolveFileType', () => {
         await expect(actual).resolves.toEqual({ mimeType, extension });
     });
 
+    test('rejects a MIME type whose extension exceeds 20 characters for both upload modes', async () => {
+        // ARRANGE
+        const mimeType = 'message/disposition-notification';
+
+        // ACT
+        const binary = await resolveFileType({
+            contentType: BUFFER_UPLOAD_CONTENT_TYPES.BINARY,
+            mimeType,
+        });
+        const session = await resolveFileType(undefined, mimeType);
+
+        // ASSERT
+        expect(binary).toBeUndefined();
+        expect(session).toBeUndefined();
+    });
+
     test('returns undefined for an unknown binary MIME type', async () => {
         // ARRANGE
         // ACT

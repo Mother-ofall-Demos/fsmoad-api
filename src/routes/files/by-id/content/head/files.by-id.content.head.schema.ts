@@ -7,5 +7,8 @@ export {
 
 export const HeadFileContentResponseSchema = {
     description: 'The same file headers as GET, without a response body.',
-    headers: FileContentResponseHeadersSchema,
+    headers: {
+        ...FileContentResponseHeadersSchema,
+        'Accept-Ranges': { type: 'string', example: 'bytes' },
+    },
 };

@@ -15,10 +15,12 @@ import {
     NonnegativeIntegerStringSchema,
     PersistedNonnegativeBigIntSchema,
 } from '../nonnegative-integer.schema.ts';
+import { PaginationMetadataSchema } from '../pagination.schema.ts';
 import { WorkspaceDTOSchema } from '../workspace/workspace.schema.ts';
 import { UploadSessionFileChunkDTOSchema } from './file-chunk.schema.ts';
 
 export const UploadSessionTotalSizeBytesSchema = z.bigint().nonnegative();
+export const UploadSessionPartsOnDemandSchema = z.boolean();
 export const UploadSessionStatusSchema = z.enum(UPLOAD_SESSION_STATUS);
 export const UploadSessionCreatedAtSchema = z.date();
 export const UploadSessionLastChunkUploadAtSchema = z.date();
@@ -40,6 +42,7 @@ export const UploadSessionSchema = z.object({
     mimeType: FileMimeTypeSchema,
     extension: FileExtensionSchema,
     totalSizeBytes: PersistedNonnegativeBigIntSchema,
+    partsOnDemand: UploadSessionPartsOnDemandSchema.default(false),
     metadata: FileMetadataSchema,
     status: UploadSessionStatusSchema,
     lastChunkUploadedId: IdSchema.nullable(),
@@ -56,6 +59,7 @@ export const UploadSessionDTOSchema = UploadSessionSchema.omit({
     workspaceId: true,
     lastChunkUploadedId: true,
     filePublicationMetadata: true,
+    partsOnDemand: true,
     searchTerm: true,
 }).extend({
     workspace: WorkspaceDTOSchema.nullable(),
@@ -66,6 +70,7 @@ export const UploadSessionDTOSchema = UploadSessionSchema.omit({
     expiresAt: z.iso.datetime(),
     lastChunkUploaded: UploadSessionFileChunkDTOSchema.nullable(),
     fileChunks: z.array(UploadSessionFileChunkDTOSchema),
+    partsPagination: PaginationMetadataSchema.optional(),
 });
 
 export type UploadSessionRecord = z.input<typeof UploadSessionSchema>;

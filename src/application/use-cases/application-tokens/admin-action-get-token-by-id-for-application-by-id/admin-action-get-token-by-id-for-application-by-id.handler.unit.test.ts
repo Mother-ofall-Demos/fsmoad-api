@@ -45,10 +45,13 @@ describe('AdminActionGetTokenByIdForApplicationByIdHandler', () => {
         );
 
         expect(applicationsRepository.insert).not.toHaveBeenCalled();
-        expect(applicationsRepository.update).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateName).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateStatus).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateQuota).not.toHaveBeenCalled();
         expect(applicationsRepository.delete).not.toHaveBeenCalled();
         expect(applicationTokensRepository.insert).not.toHaveBeenCalled();
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
         expect(applicationTokensRepository.delete).not.toHaveBeenCalled();
     });
 

@@ -7,6 +7,7 @@ import { APPLICATION_ID_REQUEST_PROPERTY } from '../../../../domain/constants/ap
 import { apiErrorSchema } from '../../../../schemas/error.schema.ts';
 import {
     GetUploadSessionMetadataPathParametersSchema,
+    GetUploadSessionMetadataQuerySchema,
     GetUploadSessionMetadataResponseSchema,
 } from './uploads.by-id.get.schema.ts';
 
@@ -21,6 +22,7 @@ const getUploadMetadataByIdSessionRoute: FastifyPluginAsyncZodOpenApi = async (f
             description: 'Get upload session metadata by ID',
             tags: [OPENAPI_TAGS.UPLOADS],
             params: GetUploadSessionMetadataPathParametersSchema,
+            querystring: GetUploadSessionMetadataQuerySchema,
             response: {
                 200: GetUploadSessionMetadataResponseSchema,
                 400: apiErrorSchema,
@@ -39,6 +41,7 @@ const getUploadMetadataByIdSessionRoute: FastifyPluginAsyncZodOpenApi = async (f
             const command: GetUploadSessionMetadataCommand = {
                 applicationId,
                 uploadId: request.params.uploadId,
+                page: request.query.page,
             };
 
             const result = await getUploadSessionMetadataHandler.execute(command);

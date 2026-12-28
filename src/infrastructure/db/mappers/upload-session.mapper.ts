@@ -24,6 +24,7 @@ import { Namespace } from '../../../domain/value-objects/file/namespace.vo.ts';
 import { SearchTerm } from '../../../domain/value-objects/file/search-term.vo.ts';
 import { Id as ChunkId } from '../../../domain/value-objects/upload-session/chunk-id.vo.ts';
 import { FilePublicationMetadata } from '../../../domain/value-objects/upload-session/file-publication-metadata.vo.ts';
+import { PartsOnDemand } from '../../../domain/value-objects/upload-session/parts-on-demand.vo.ts';
 import { Id as SessionId } from '../../../domain/value-objects/upload-session/session-id.vo.ts';
 import { UploadSessionStatus } from '../../../domain/value-objects/upload-session/session-status.vo.ts';
 import { TotalSizeBytes } from '../../../domain/value-objects/upload-session/total-size-bytes.vo.ts';
@@ -70,6 +71,7 @@ export function createUploadSessionMapper(
                 mimeType: MimeType.from(parsed.mimeType),
                 extension: Extension.from(parsed.extension),
                 totalSizeBytes: TotalSizeBytes.from(parsed.totalSizeBytes),
+                partsOnDemand: PartsOnDemand.from(parsed.partsOnDemand),
                 metadata: Metadata.from(JSON.stringify(parsed.metadata)),
                 status: UploadSessionStatus.from(parsed.status),
                 lastChunkUploadedId:
@@ -101,6 +103,7 @@ export function createUploadSessionMapper(
                 mimeType: session.mimeType.value,
                 extension: session.extension.value,
                 totalSizeBytes: session.totalSizeBytes.value,
+                partsOnDemand: session.partsOnDemand.value,
                 metadata: session.metadata.value,
                 status: session.status.value,
                 lastChunkUploadedId: session.lastChunkUploadedId?.value ?? null,

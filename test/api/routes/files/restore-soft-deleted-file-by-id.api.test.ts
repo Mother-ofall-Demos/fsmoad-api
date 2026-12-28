@@ -28,6 +28,12 @@ describe('/v1/files/:fileId/restore', () => {
         expectApiBody(response, {
             ...toFileResponse(file),
             status: 'READY',
+            contentPaths: {
+                v1: {
+                    full: '/v1/files/my-workspace/documents/example-file.pdf',
+                    workspace: null,
+                },
+            },
             deletedAt: null,
             retentionUntil: null,
             updatedAt: expect.any(String),

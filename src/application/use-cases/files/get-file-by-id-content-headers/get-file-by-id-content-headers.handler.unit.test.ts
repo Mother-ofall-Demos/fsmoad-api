@@ -11,9 +11,9 @@ import { FILE_NOT_FOUND } from '../../../responses/files.responses.ts';
 describe('GetFileByIdContentHeadersHandler', () => {
     test.each([
         [FILE_CONTENT_DISPOSITION.ATTACHMENT, "attachment; filename*=UTF-8''report-final.pdf"],
-        [FILE_CONTENT_DISPOSITION.INLINE, "inline; filename*=UTF-8''report-final.pdf"],
+        [FILE_CONTENT_DISPOSITION.INLINE, "attachment; filename*=UTF-8''report-final.pdf"],
     ])(
-        'returns %s headers for the scoped file without a file buffer',
+        'handles %s requests for the scoped file without a file buffer',
         async (disposition, contentDisposition) => {
             // ARRANGE
             const { handler, command } = createGetFileByIdContentHeadersFixture();

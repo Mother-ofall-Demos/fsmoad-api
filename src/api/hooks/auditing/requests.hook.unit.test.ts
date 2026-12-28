@@ -32,9 +32,7 @@ describe('auditRequests', () => {
         // ACT
         await invoke();
         // ASSERT
-        expect(persist).toHaveBeenCalledWith(
-            expect.objectContaining({ endpoint: '/v1/workspaces' })
-        );
+        expect(persist).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '*' }));
     });
 
     test('passes sanitized request details to the scoped use case', async () => {
@@ -54,7 +52,7 @@ describe('auditRequests', () => {
                 actualEndpoint: '/v1/workspaces',
                 pathParams: null,
                 queryParams: null,
-                body: { title: 'Documents', password: '[REDACTED]' },
+                body: null,
             },
         });
         expect(warn).not.toHaveBeenCalled();

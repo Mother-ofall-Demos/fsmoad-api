@@ -12,6 +12,7 @@ import type { NameGeneratorPort } from '../../../../domain/ports/name-generator.
 import type { SlugGeneratorPort } from '../../../../domain/ports/slug-generator.port.ts';
 import type { UtcDatePort } from '../../../../domain/ports/utc-date.port.ts';
 import type { WorkspacesRepositoryPort } from '../../../../domain/ports/workspaces-repository.port.ts';
+import { fitPathParameter } from '../../../../domain/shared/fit-path-parameter.ts';
 import { failure, type Result, success } from '../../../../domain/shared/result.shared.ts';
 import { Id as ApplicationId } from '../../../../domain/value-objects/application/id.vo.ts';
 import { Description } from '../../../../domain/value-objects/workspace/description.vo.ts';
@@ -102,7 +103,7 @@ export class CreateWorkspaceHandler implements CreateWorkspaceUseCase {
             baseSlug =
                 workspaceData.slug === null
                     ? Slug.generate(title.value, this.slugGenerator)
-                    : Slug.from(workspaceData.slug);
+                    : Slug.forWrite(workspaceData.slug);
         } catch (error) {
             if (error instanceof ZodError) return failure(WORKSPACE_GENERATED_VALUE_INVALID);
             throw error;
@@ -171,8 +172,11 @@ export class CreateWorkspaceHandler implements CreateWorkspaceUseCase {
             }
 
             state.slugAttempts += 1;
-            slug = Slug.from(
-                `${state.baseSlug.value}-${this.digitsGenerator.generate(SUFFIX_DIGITS_COUNT)}`
+            slug = Slug.forWrite(
+                fitPathParameter(
+                    state.baseSlug.value,
+                    `-${this.digitsGenerator.generate(SUFFIX_DIGITS_COUNT)}`
+                )
             );
         } else {
             throw error;

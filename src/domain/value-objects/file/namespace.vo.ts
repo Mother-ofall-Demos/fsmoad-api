@@ -1,4 +1,7 @@
-import { FileNamespaceSchema } from '../../schemas/file/file.schema.ts';
+import {
+    FileNamespaceForWriteSchema,
+    FileNamespaceSchema,
+} from '../../schemas/file/file.schema.ts';
 import { ValueObject } from '../../shared/value-object.base.ts';
 
 interface NamespaceProperties {
@@ -15,6 +18,12 @@ export class Namespace extends ValueObject<NamespaceProperties> {
             throw this.toDomainError('Invalid namespace');
         }
         return new Namespace({ value });
+    }
+
+    static forWrite(value: string): Namespace {
+        const parsed = FileNamespaceForWriteSchema.safeParse(value);
+        if (!parsed.success) throw this.toDomainError('Invalid namespace');
+        return new Namespace({ value: parsed.data });
     }
 
     static isValid(value: string): boolean {

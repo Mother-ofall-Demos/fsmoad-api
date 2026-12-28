@@ -134,6 +134,25 @@ describe('UpdateWorkspaceSlugHandler', () => {
         expect(digitsGenerator.generate.mock.calls).toEqual([[4], [4]]);
     });
 
+    test('leaves room for the suffix without introducing consecutive hyphens', async () => {
+        // ARRANGE
+        const { workspacesRepository, digitsGenerator, handler, command } =
+            createUpdateWorkspaceSlugFixture();
+        const prefix = 'a'.repeat(294);
+        digitsGenerator.generate.mockReturnValueOnce('0123');
+        workspacesRepository.update.mockRejectedValueOnce(new WorkspaceSlugAlreadyExistsError());
+
+        // ACT
+        const actual = await handler.execute({
+            ...command,
+            slug: `${prefix}-abcde`,
+            autoConfigure: true,
+        });
+
+        // ASSERT
+        expect(actual).toMatchObject({ ok: true, value: { slug: `${prefix}-0123` } });
+    });
+
     test('returns a conflict after 100 failed suffix attempts', async () => {
         // ARRANGE
         const { workspacesRepository, handler, command } = createUpdateWorkspaceSlugFixture();

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 
-import { createBarrier } from '../../../../../test/helpers/concurrency/barrier.helper.ts';
 import { createFile } from '../../../../../test/helpers/factories/file.helper.ts';
 import { createDeleteWorkspaceByIdFixture } from '../../../../../test/helpers/fixtures/workspaces/handlers.helper.ts';
 import { DomainError, EntityNotFoundError } from '../../../../domain/errors/domain.error.ts';
@@ -10,17 +9,20 @@ import { FILE_STATUS } from '../../../../domain/types/file/status.type.ts';
 import { UsedBytes } from '../../../../domain/value-objects/application/used-bytes.vo.ts';
 import { FILE_NAME_ALREADY_EXISTS } from '../../../responses/files.responses.ts';
 import { WORKSPACE_NOT_FOUND } from '../../../responses/workspaces.responses.ts';
-import { INVALID_WORKSPACE_MOVE_DESTINATION } from './delete-workspace-by-id.result.ts';
+import {
+    INVALID_WORKSPACE_MOVE_DESTINATION,
+    WORKSPACE_HAS_UPLOAD_SESSIONS,
+} from './delete-workspace-by-id.result.ts';
 
 describe('DeleteWorkspaceByIdHandler', () => {
-    test('waits for storage removal before deleting file rows, updating usage, and deleting the workspace', async () => {
+    test('queues the workspace objects before deleting file rows and releasing accounted usage', async () => {
         // ARRANGE
         const {
             scope,
             workspacesRepository,
             filesRepository,
             applicationsRepository,
-            storageHandlerService,
+            pendingObjectDeletions,
             storageLock,
             events,
             handler,
@@ -46,28 +48,20 @@ describe('DeleteWorkspaceByIdHandler', () => {
             }),
         ];
         filesRepository.listAllForUpdate.mockResolvedValue(files);
-        const removalStarted = createBarrier();
-        const pendingRemoval = createBarrier();
-        storageHandlerService.remove.mockImplementationOnce(() => {
-            removalStarted.release();
-            return pendingRemoval.promise;
-        });
 
-        const deletion = handler.execute(command);
         // ACT
-        await removalStarted.promise;
-        // ASSERT
-        expect(filesRepository.hardDeleteBatch).not.toHaveBeenCalled();
-        pendingRemoval.release();
-        expect(await deletion).toEqual(success(null));
+        const result = await handler.execute(command);
 
+        // ASSERT
+        expect(result).toEqual(success(null));
         expect(storageLock.acquire).toHaveBeenCalledBefore(
             applicationsRepository.findByIdForUpdate
         );
 
         expect(filesRepository.listAllForUpdate).toHaveBeenCalledExactlyOnceWith(scope);
-        expect(storageHandlerService.remove.mock.calls).toEqual(
-            files.map((file) => [`${file.objectId.value}_${file.id.value}`, 'objects'])
+        expect(pendingObjectDeletions.enqueueWorkspace).toHaveBeenCalledExactlyOnceWith(scope);
+        expect(pendingObjectDeletions.enqueueWorkspace).toHaveBeenCalledBefore(
+            filesRepository.hardDeleteBatch
         );
         expect(filesRepository.hardDeleteBatch).toHaveBeenCalledExactlyOnceWith(scope);
         expect(filesRepository.hardDeleteBatch).toHaveBeenCalledBefore(
@@ -112,7 +106,7 @@ describe('DeleteWorkspaceByIdHandler', () => {
             workspacesRepository,
             filesRepository,
             applicationsRepository,
-            storageHandlerService,
+            pendingObjectDeletions,
             events,
             handler,
             moveCommand,
@@ -136,7 +130,7 @@ describe('DeleteWorkspaceByIdHandler', () => {
             scope.workspaceId
         );
         expect(filesRepository.hardDeleteBatch).not.toHaveBeenCalled();
-        expect(storageHandlerService.remove).not.toHaveBeenCalled();
+        expect(pendingObjectDeletions.enqueueWorkspace).not.toHaveBeenCalled();
         expect(applicationsRepository.updateUsedBytes).not.toHaveBeenCalled();
         expect(events).toEqual(['begin', 'commit']);
     });
@@ -460,20 +454,56 @@ describe('DeleteWorkspaceByIdHandler', () => {
         }
     );
 
-    test('rolls back before deleting file rows when storage removal fails', async () => {
+    test.each(['command', 'moveCommand'] as const)(
+        'checks upload references under the source lock before any writes for %s',
+        async (mode) => {
+            // ARRANGE
+            const fixture = createDeleteWorkspaceByIdFixture();
+            const {
+                scope,
+                uploadSessionsRepository,
+                workspacesRepository,
+                filesRepository,
+                pendingObjectDeletions,
+                applicationsRepository,
+                events,
+                handler,
+            } = fixture;
+            uploadSessionsRepository.existsInWorkspace.mockResolvedValue(true);
+
+            // ACT
+            const result = await handler.execute(fixture[mode]);
+
+            // ASSERT
+            expect(result).toEqual(failure(WORKSPACE_HAS_UPLOAD_SESSIONS));
+            expect(workspacesRepository.findByIdForUpdate).toHaveBeenCalledBefore(
+                uploadSessionsRepository.existsInWorkspace
+            );
+            expect(uploadSessionsRepository.existsInWorkspace).toHaveBeenCalledExactlyOnceWith(
+                scope
+            );
+            expect(filesRepository.listAllForUpdate).not.toHaveBeenCalled();
+            expect(pendingObjectDeletions.enqueueWorkspace).not.toHaveBeenCalled();
+            expect(applicationsRepository.updateUsedBytes).not.toHaveBeenCalled();
+            expect(workspacesRepository.delete).not.toHaveBeenCalled();
+            expect(events).toEqual(['begin', 'rollback']);
+        }
+    );
+
+    test('rolls back before deleting file rows when queue persistence fails', async () => {
         // ARRANGE
         const {
             filesRepository,
             applicationsRepository,
             workspacesRepository,
-            storageHandlerService,
+            pendingObjectDeletions,
             events,
             handler,
             command,
         } = createDeleteWorkspaceByIdFixture();
-        const error = new Error('disk unavailable');
+        const error = new Error('queue unavailable');
         filesRepository.listAllForUpdate.mockResolvedValue([createFile({ sizeBytes: 11n })]);
-        storageHandlerService.remove.mockRejectedValueOnce(error);
+        pendingObjectDeletions.enqueueWorkspace.mockRejectedValueOnce(error);
 
         // ACT
         const actual = handler.execute(command);

@@ -16,9 +16,6 @@ const getApplicationTokenByIdForApplicationByIdRoute: FastifyPluginAsyncZodOpenA
         method: 'GET',
         url: '/:applicationId/tokens/:tokenId',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Get an application token by ID',
             description:

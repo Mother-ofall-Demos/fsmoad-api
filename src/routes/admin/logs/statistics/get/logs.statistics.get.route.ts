@@ -13,7 +13,6 @@ const getLogStatisticsRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         method: 'GET',
         url: '/statistics',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get log statistics',
             description:

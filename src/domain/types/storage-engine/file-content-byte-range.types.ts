@@ -3,3 +3,5 @@ export interface FileContentByteRange {
     initialByte: bigint;
     lastByte?: bigint;
 }
+
+export type FileContentRangeRequest = FileContentByteRange | { suffixLength: bigint };

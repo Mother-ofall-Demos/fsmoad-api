@@ -6,6 +6,7 @@ import { registerDatabaseModels } from './register-database-models.di.ts';
 import { registerEntityMappers } from './register-entity-mappers.di.ts';
 import { registerInstances } from './register-instances.di.ts';
 import { registerIntegrations } from './register-integrations.di.ts';
+import { registerObjectDeletions } from './register-object-deletions.di.ts';
 import { registerRepositories } from './register-repositories.di.ts';
 import { registerServices } from './register-services.di.ts';
 import { registerUseCases } from './register-usecases.di.ts';
@@ -22,4 +23,5 @@ export function registerApplicationModules(
     registerEntityMappers(container);
     registerRepositories(container);
     registerUseCases(container);
+    registerObjectDeletions(container, app);
 }

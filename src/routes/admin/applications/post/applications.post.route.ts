@@ -14,9 +14,6 @@ const createNewApplicationRoute: FastifyPluginAsyncZodOpenApi = async (fastify) 
         method: 'POST',
         url: '/',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Create an application',
             description: 'Create a new application. Requires an administrator bearer token.',

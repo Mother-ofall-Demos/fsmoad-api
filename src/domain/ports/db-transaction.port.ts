@@ -3,8 +3,8 @@ import type { Result } from '../shared/result.shared.ts';
 /**
  * Keep request-body streaming outside the callback. Upload completion can hold row locks
  * during local storage operations to serialize publication and recovery. A capacity probe may run under the
- * storage lock. Forced workspace deletion uses idempotent object removal while metadata is
- * locked so it can retry removal if metadata finalization fails.
+ * storage lock. Forced workspace deletion queues object removal in the metadata transaction.
+ * Cleanup uses separate transactions after commit.
  */
 export interface DbTransactionPort<TDependencies> {
     /**

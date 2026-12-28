@@ -74,7 +74,6 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
             applicationsRepository,
             idGenerator,
             storageGeneratorService,
-            storageHandlerService,
             systemQuotaService,
             utcDateService,
             workspacesRepository,
@@ -118,8 +117,8 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
             {
                 applicationId,
                 workspaceId,
-                name: Name.from(command.name),
-                namespace: Namespace.from(command.namespace),
+                name: Name.forWrite(command.name),
+                namespace: Namespace.forWrite(command.namespace),
                 mimeType: MimeType.from(fileType.mimeType),
                 extension: Extension.from(fileType.extension),
                 checksum: Checksum.from(
@@ -138,13 +137,11 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
             file.id.value
         );
 
-        // write the file buffer to the storage system under the generated object name
-        await storageHandlerService.write(command.buffer, objectName, 'objects');
-
         // persist the file entity and handle the database transaction
         return this.persistFile(
             file,
             objectName,
+            command.buffer,
             workspace.slug.value,
             command.autoConfigName ?? false
         );
@@ -153,6 +150,7 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
     private async persistFile(
         file: File,
         objectName: string,
+        buffer: Buffer,
         workspaceSlug: string,
         autoConfigName: boolean
     ): Promise<UploadSimpleFileResult> {
@@ -161,6 +159,7 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
         const scope = { applicationId: file.applicationId, workspaceId: file.workspaceId };
 
         let commitMayHaveSucceeded = false;
+        let written = false;
 
         const result = await dbTransaction
             .execute(async (transaction): Promise<UploadSimpleFileResult> => {
@@ -181,11 +180,17 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
                     return failure(REQUESTED_QUOTA_EXCEEDED_AVAILABLE);
                 }
 
-                // The system snapshot includes the object that was just published.
-                const { usedBytes, maximumBytes } = await systemQuotaService.getQuota();
-                if (usedBytes > maximumBytes) {
+                // Keep the storage lock through publication so a simple upload cannot spend
+                // space already promised to staged parts and their merged copies.
+                const { pendingBytes } =
+                    await transaction.uploadSessionsRepository.getAdmissionUsage(
+                        file.applicationId
+                    );
+                if (!(await systemQuotaService.isAvailable(pendingBytes + file.sizeBytes.value))) {
                     return failure(REQUESTED_QUOTA_EXCEEDED_AVAILABLE);
                 }
+                await storageHandlerService.write(buffer, objectName, 'objects');
+                written = true;
 
                 // persist the file entity within the transaction - add file record to the persistent storage
                 const persisted = await saveFileWithNameRetry(
@@ -220,6 +225,10 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
                 return completed;
             })
             .catch(async (error: unknown): Promise<UploadSimpleFileResult> => {
+                if (!written) {
+                    throw error;
+                }
+
                 // A dropped connection can leave the commit outcome unknown.
                 if (commitMayHaveSucceeded) {
                     const persisted = await filesRepository.findById(scope, file.id);
@@ -240,7 +249,7 @@ export class UploadSimpleFileHandler implements UploadSimpleFileUseCase {
             });
 
         // if something went wrong during the upload process, attempt to remove the uploaded object from storage
-        if (!result.ok) {
+        if (!result.ok && written) {
             await storageHandlerService.remove(objectName, 'objects');
         }
 

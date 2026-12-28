@@ -64,7 +64,7 @@ export class UpdateWorkspaceByIdHandler implements UpdateWorkspaceByIdUseCase {
                 title: Title.from(command.title),
                 description: Description.from(command.description),
                 name: Name.from(command.name),
-                slug: Slug.from(command.slug),
+                slug: Slug.forWrite(command.slug),
             },
             { utcDateService: this.utcDateService }
         );

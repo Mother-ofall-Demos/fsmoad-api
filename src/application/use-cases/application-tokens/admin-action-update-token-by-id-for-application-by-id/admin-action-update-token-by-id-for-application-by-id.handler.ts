@@ -1,6 +1,7 @@
 import { EntityNotFoundError } from '../../../../domain/errors/domain.error.ts';
 import type { ApplicationTokensRepositoryPort } from '../../../../domain/ports/application-tokens-repository.port.ts';
 import type { ApplicationsRepositoryPort } from '../../../../domain/ports/applications-repository.port.ts';
+import type { DbTransactionPort } from '../../../../domain/ports/db-transaction.port.ts';
 import { failure, success } from '../../../../domain/shared/result.shared.ts';
 import { Id } from '../../../../domain/value-objects/application/id.vo.ts';
 import { Name } from '../../../../domain/value-objects/application/name.vo.ts';
@@ -14,19 +15,16 @@ import type { AdminActionUpdateTokenByIdForApplicationByIdCommand } from './admi
 import type { AdminActionUpdateTokenByIdForApplicationByIdResult } from './admin-action-update-token-by-id-for-application-by-id.result.ts';
 import type { AdminActionUpdateTokenByIdForApplicationByIdUseCase } from './admin-action-update-token-by-id-for-application-by-id.usecase.ts';
 
-export class AdminActionUpdateTokenByIdForApplicationByIdHandler implements AdminActionUpdateTokenByIdForApplicationByIdUseCase {
-    private readonly applicationsRepository: ApplicationsRepositoryPort;
-    private readonly applicationTokensRepository: ApplicationTokensRepositoryPort;
+interface TokenWriteDependencies {
+    applicationsRepository: ApplicationsRepositoryPort;
+    applicationTokensRepository: ApplicationTokensRepositoryPort;
+}
 
-    constructor({
-        applicationsRepository,
-        applicationTokensRepository,
-    }: {
-        applicationsRepository: ApplicationsRepositoryPort;
-        applicationTokensRepository: ApplicationTokensRepositoryPort;
-    }) {
-        this.applicationsRepository = applicationsRepository;
-        this.applicationTokensRepository = applicationTokensRepository;
+export class AdminActionUpdateTokenByIdForApplicationByIdHandler implements AdminActionUpdateTokenByIdForApplicationByIdUseCase {
+    private readonly dbTransaction: DbTransactionPort<TokenWriteDependencies>;
+
+    constructor({ dbTransaction }: { dbTransaction: DbTransactionPort<TokenWriteDependencies> }) {
+        this.dbTransaction = dbTransaction;
     }
 
     async execute(
@@ -35,34 +33,38 @@ export class AdminActionUpdateTokenByIdForApplicationByIdHandler implements Admi
         const applicationId = Id.from(command.applicationId);
         const tokenId = Id.from(command.tokenId);
 
-        const application = await this.applicationsRepository.findById(applicationId);
-        if (!application || application.isDeleted()) {
-            return failure(APPLICATION_NOT_FOUND);
-        }
+        return this.dbTransaction.execute(
+            async ({ applicationsRepository, applicationTokensRepository }) => {
+                const application = await applicationsRepository.findByIdForUpdate(applicationId);
+                if (!application || application.isDeleted()) {
+                    return failure(APPLICATION_NOT_FOUND);
+                }
 
-        if (application.isSuspended()) {
-            return failure(APPLICATION_SUSPENDED);
-        }
+                if (application.isSuspended()) {
+                    return failure(APPLICATION_SUSPENDED);
+                }
 
-        const token = await this.applicationTokensRepository.findById(applicationId, tokenId);
-        if (!token) {
-            return failure(APPLICATION_TOKEN_NOT_FOUND);
-        }
+                const token = await applicationTokensRepository.findById(applicationId, tokenId);
+                if (!token) {
+                    return failure(APPLICATION_TOKEN_NOT_FOUND);
+                }
 
-        token.updateDetails({ name: Name.from(command.name) });
+                token.updateDetails({ name: Name.from(command.name) });
 
-        try {
-            const updatedToken = await this.applicationTokensRepository.update(
-                applicationId,
-                token
-            );
-            return success(toApplicationTokenDTO(updatedToken));
-        } catch (error) {
-            if (error instanceof EntityNotFoundError) {
-                return failure(APPLICATION_TOKEN_NOT_FOUND);
+                try {
+                    const updatedToken = await applicationTokensRepository.updateName(
+                        applicationId,
+                        token
+                    );
+                    return success(toApplicationTokenDTO(updatedToken));
+                } catch (error) {
+                    if (error instanceof EntityNotFoundError) {
+                        return failure(APPLICATION_TOKEN_NOT_FOUND);
+                    }
+
+                    throw error;
+                }
             }
-
-            throw error;
-        }
+        );
     }
 }

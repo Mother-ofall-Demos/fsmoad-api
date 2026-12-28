@@ -13,6 +13,7 @@ import { toUploadSessionFileChunkDTO } from '../../../application/dtos/upload-se
 import { toUploadSessionDTO } from '../../../application/dtos/upload-session/upload-session.dto.ts';
 import { toWorkspaceDTO } from '../../../application/dtos/workspace/workspace.dto.ts';
 import { FilePublicationMetadata } from '../../../domain/value-objects/upload-session/file-publication-metadata.vo.ts';
+import { PartsOnDemand } from '../../../domain/value-objects/upload-session/parts-on-demand.vo.ts';
 import { createUploadSessionMapper } from './upload-session.mapper.ts';
 import { createUploadSessionFileChunkMapper } from './upload-session-file-chunk.mapper.ts';
 import { createWorkspaceMapper } from './workspace.mapper.ts';
@@ -37,6 +38,22 @@ describe('upload session mapper', () => {
         expect(mapper.toDomain(record)).toEqual(session);
         expect(mapper.toDomain({ ...record, filePublicationMetadata: undefined })).toEqual(session);
         expect(mapper.toDTO(session)).toEqual(toUploadSessionDTO(session));
+    });
+
+    test('round trips the on-demand flag as a boolean and defaults missing flags to false', () => {
+        // ARRANGE
+        const record = createUploadSessionRecord({ partsOnDemand: true });
+
+        // ACT
+        const session = mapper.toDomain(record);
+        const legacy = mapper.toDomain({ ...record, partsOnDemand: undefined });
+
+        // ASSERT
+        expect(session.partsOnDemand).toBeInstanceOf(PartsOnDemand);
+        expect(session.partsOnDemand.value).toBe(true);
+        expect(mapper.toPersistence(session)).toEqual(record);
+        expect(legacy.partsOnDemand.value).toBe(false);
+        expect(mapper.toDTO(session)).not.toHaveProperty('partsOnDemand');
     });
 
     test('hydrates the stored search term and rejects an empty value', () => {

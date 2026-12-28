@@ -53,6 +53,7 @@ describe('auditResponses', () => {
         [-1, 0n],
         [Number.MAX_SAFE_INTEGER + 1, 0n],
         ['invalid', 0n],
+        ['9'.repeat(39), 0n],
         [undefined, 0n],
     ])('records length %s as %s', async (contentLength, expected) => {
         // ARRANGE

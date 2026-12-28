@@ -10,9 +10,6 @@ const getFullSystemStorageRoute: FastifyPluginAsyncZodOpenApi = async (fastify) 
         method: 'GET',
         url: '/',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Get system storage information',
             description:

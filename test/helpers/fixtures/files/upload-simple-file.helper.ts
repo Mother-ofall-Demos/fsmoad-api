@@ -73,6 +73,7 @@ export function createUploadSimpleFileFixture(commitError?: Error) {
         filesRepository,
         storageHandlerService,
         storageLock,
+        uploadSessionsRepository,
         diskSpaceService,
         events,
     };

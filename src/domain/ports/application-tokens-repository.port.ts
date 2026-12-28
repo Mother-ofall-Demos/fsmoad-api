@@ -4,10 +4,9 @@ import type { KeyPrefix } from '../value-objects/application/key-prefix.vo.ts';
 import type { PagePaginationRepositoryPort } from './page-pagination-repository.port.ts';
 
 /** Application-scoped persistence with explicit administrative and credential-discovery queries. */
-export interface ApplicationTokensRepositoryPort extends PagePaginationRepositoryPort<
-    ApplicationToken,
-    [],
-    ApplicationToken['applicationId']
+export interface ApplicationTokensRepositoryPort extends Omit<
+    PagePaginationRepositoryPort<ApplicationToken, [], ApplicationToken['applicationId']>,
+    'update'
 > {
     /** Administrative listing across all applications and credential lifecycle states. */
     getAllForAdmin(pagination?: PaginationInput): Promise<PaginatedResult<ApplicationToken>>;
@@ -25,12 +24,16 @@ export interface ApplicationTokensRepositoryPort extends PagePaginationRepositor
         applicationId: ApplicationToken['applicationId'],
         token: ApplicationToken
     ): Promise<ApplicationToken>;
-    /** Ownership, key material, and creation time are immutable on updates. */
-    update(
+    updateName(
         applicationId: ApplicationToken['applicationId'],
         token: ApplicationToken
     ): Promise<ApplicationToken>;
-    /** Physical removal of a token row; revocation is persisted through update(). */
+    /** Records the first revocation time and returns the stored token. */
+    revoke(
+        applicationId: ApplicationToken['applicationId'],
+        token: ApplicationToken
+    ): Promise<ApplicationToken>;
+    /** Physical removal of a token row. */
     delete(
         applicationId: ApplicationToken['applicationId'],
         id: ApplicationToken['id']

@@ -138,17 +138,35 @@ export class SequelizeApplicationsRepository
         return super.insert(application);
     }
 
-    /** Metadata updates preserve usage and reservation counters. */
-    public override async update(application: Application): Promise<Application> {
-        const record = this.mapper.toPersistence(application);
+    // The generic repository entry point must never write a stale status or quota.
+    public override update(application: Application): Promise<Application> {
+        return this.updateName(application);
+    }
+
+    public updateName(application: Application): Promise<Application> {
+        return this.updateField(application, { name: application.name.value });
+    }
+
+    public updateStatus(application: Application): Promise<Application> {
+        return this.updateField(application, { status: application.status.value });
+    }
+
+    public updateQuota(application: Application): Promise<Application> {
+        return this.updateField(application, {
+            quotaBytes: application.quotaBytes.value.toString(),
+        });
+    }
+
+    private async updateField(
+        application: Application,
+        field:
+            | Pick<ApplicationRecord, 'name'>
+            | Pick<ApplicationRecord, 'status'>
+            | Pick<ApplicationRecord, 'quotaBytes'>
+    ): Promise<Application> {
         try {
             const [, rows] = await this.model.update(
-                {
-                    name: record.name,
-                    status: record.status,
-                    quotaBytes: record.quotaBytes,
-                    updatedAt: record.updatedAt,
-                },
+                { ...field, updatedAt: application.updatedAt },
                 {
                     where: { id: application.id.value },
                     transaction: this.transaction,

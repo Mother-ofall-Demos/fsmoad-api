@@ -24,6 +24,7 @@ describe('/v1/uploads/:uploadId', () => {
         expectApiBody(response, '');
         expect(response.headers).toMatchObject({
             'upload-offset': '3',
+            'upload-committed-bytes': '3',
             'upload-length': '3',
             'cache-control': 'no-store',
         });

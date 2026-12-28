@@ -13,7 +13,6 @@ const getResponseLogStatisticsRoute: FastifyPluginAsyncZodOpenApi = async (fasti
         method: 'GET',
         url: '/responses/statistics',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get response log statistics',
             description:

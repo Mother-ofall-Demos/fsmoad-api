@@ -4,6 +4,25 @@ import { FILE_CONTENT_DISPOSITION } from '../../../../domain/types/storage-engin
 import { toFileContentHeadersDTO } from './file-content-headers.dto.ts';
 
 describe('toFileContentHeadersDTO', () => {
+    test.each([
+        'text/html',
+        'image/svg+xml',
+        'application/xhtml+xml',
+        'application/pdf',
+        'application/octet-stream',
+    ])('forces attachment for %s even when inline is requested', (mimeType) => {
+        // ACT
+        const result = toFileContentHeadersDTO({
+            mimeType,
+            sizeBytes: 1n,
+            fileName: 'report',
+            disposition: FILE_CONTENT_DISPOSITION.INLINE,
+        });
+
+        // ASSERT
+        expect(result.content.contentDisposition).toBe("attachment; filename*=UTF-8''report");
+    });
+
     test('formats binary range headers without a filename extension', () => {
         // ARRANGE
         // ACT
@@ -48,7 +67,7 @@ describe('toFileContentHeadersDTO', () => {
             // ARRANGE
             // ACT
             const actual = toFileContentHeadersDTO({
-                mimeType: 'application/pdf',
+                mimeType: 'image/png',
                 sizeBytes: 9_007_199_254_740_993n,
                 fileName: 'résumé (final)',
                 fileExtension: 'pdf',
@@ -58,14 +77,14 @@ describe('toFileContentHeadersDTO', () => {
             // ASSERT
             expect(actual).toEqual({
                 content: {
-                    contentType: 'application/pdf',
+                    contentType: 'image/png',
                     contentLength: 9_007_199_254_740_993n,
                     contentDisposition,
                     xContentTypeOptions: 'nosniff',
                     cacheControl: 'private, no-store',
                 },
                 fsmoad: {
-                    fileMimeType: 'application/pdf',
+                    fileMimeType: 'image/png',
                     fileExtension: 'pdf',
                     fileName: 'résumé (final)',
                     fullFileName: 'résumé (final).pdf',

@@ -14,9 +14,6 @@ const deleteApplicationByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify)
         method: 'DELETE',
         url: '/:applicationId',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Mark an application as deleted',
             description:

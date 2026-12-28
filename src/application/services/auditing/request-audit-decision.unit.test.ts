@@ -9,22 +9,19 @@ const context: RequestAuditContext = {
     requestId: 'request-9b376e46-c2fc-4f75-a224-5e11f8cf0401',
     applicationId: '8b376e46-c2fc-4f75-a224-5e11f8cf0101',
     method: 'patch',
-    url: '/v1/workspaces/workspace-id?token=credential',
     is404: false,
     routePattern: '/v1/workspaces/:workspaceId',
     action: 'Update a workspace',
 };
-const credential = 'sensitive-test-value';
 
 describe('RequestAuditDecision', () => {
-    test('uses the verified owner, route action and query-free path with redacted metadata', () => {
+    test('retains only allowlisted operational fields', () => {
         // ARRANGE
         // ACT
         const actual = RequestAuditDecision.fromRequest({
             ...context,
-            params: { workspaceId: 'workspace-id', secret: 'credential' },
+            params: { workspaceId: context.applicationId, secret: 'credential', fileId: 'invalid' },
             query: { page: '1', token: 'credential' },
-            body: { title: 'Documents', nested: [{ password: credential }] },
         });
 
         // ASSERT
@@ -35,10 +32,10 @@ describe('RequestAuditDecision', () => {
             action: context.action,
             endpoint: context.routePattern,
             details: {
-                actualEndpoint: '/v1/workspaces/workspace-id',
-                pathParams: { workspaceId: 'workspace-id', secret: '[REDACTED]' },
-                queryParams: { page: '1', token: '[REDACTED]' },
-                body: { title: 'Documents', nested: [{ password: '[REDACTED]' }] },
+                actualEndpoint: context.routePattern,
+                pathParams: { workspaceId: context.applicationId },
+                queryParams: { page: '1' },
+                body: null,
             },
         });
     });
@@ -67,24 +64,25 @@ describe('RequestAuditDecision', () => {
         }
     );
 
-    test.each([{ is404: true }, { routePattern: undefined }])(
-        'uses the actual path when no route matches (%j)',
-        (overrides) => {
-            // ARRANGE
-            // ACT
-            const actual = RequestAuditDecision.fromRequest({
-                ...context,
-                ...overrides,
-                action: undefined,
-            });
+    test.each([
+        { is404: true },
+        { routePattern: undefined },
+        { routePattern: '/' + 'x'.repeat(256) },
+    ])('uses a fixed endpoint for unmatched or oversized paths (%j)', (overrides) => {
+        // ARRANGE
+        // ACT
+        const actual = RequestAuditDecision.fromRequest({
+            ...context,
+            ...overrides,
+            action: undefined,
+        });
 
-            // ASSERT
-            expect(actual).toMatchObject({
-                endpoint: '/v1/workspaces/workspace-id',
-                action: 'PATCH /v1/workspaces/workspace-id',
-            });
-        }
-    );
+        // ASSERT
+        expect(actual).toMatchObject({
+            endpoint: '*',
+            action: 'PATCH *',
+        });
+    });
 
     test('retains the request when metadata cannot be normalized', () => {
         // ARRANGE
@@ -95,11 +93,11 @@ describe('RequestAuditDecision', () => {
             },
         });
         // ACT
-        const actual = RequestAuditDecision.fromRequest({ ...context, body });
+        const actual = RequestAuditDecision.fromRequest({ ...context, params: body });
 
         // ASSERT
         expect(actual).toMatchObject({
-            details: { body: null },
+            details: { pathParams: null },
         });
     });
 
@@ -132,7 +130,6 @@ describe('RequestAuditDecision', () => {
             ...context,
             params: value,
             query: value,
-            body: value,
         });
 
         // ASSERT
@@ -141,14 +138,20 @@ describe('RequestAuditDecision', () => {
         });
     });
 
-    test.each([[], [1, null], false, 0, 'text'])('preserves JSON metadata %j', (body) => {
+    test('drops invalid and oversized parameters without reading private fields', () => {
         // ARRANGE
+        const parameters = { fileId: 'x'.repeat(1000), workspaceId: 'invalid' };
+        const query = { page: '1'.repeat(1000), limit: '50', search: 'private' };
+
         // ACT
-        const actual = RequestAuditDecision.fromRequest({ ...context, body });
+        const actual = RequestAuditDecision.fromRequest({ ...context, params: parameters, query });
 
         // ASSERT
-        expect(actual).toMatchObject({
-            details: { body },
+        expect(actual.details).toEqual({
+            actualEndpoint: context.routePattern,
+            pathParams: null,
+            queryParams: { limit: '50' },
+            body: null,
         });
     });
 });

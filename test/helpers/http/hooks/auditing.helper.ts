@@ -28,7 +28,12 @@ export function createAuditScope<THandler>(
     return {
         dispose,
         warn,
-        server: { diContainer, environment: { SWAGGER_ROUTE_PREFIX: '/documentation' } },
+        server: {
+            diContainer,
+            environment: { SWAGGER_ROUTE_PREFIX: '/documentation' },
+            auditStats: { dropped: 0, failed: 0 },
+            trackAuditWrite: (write: () => Promise<void>) => write(),
+        },
         log: { warn },
     };
 }

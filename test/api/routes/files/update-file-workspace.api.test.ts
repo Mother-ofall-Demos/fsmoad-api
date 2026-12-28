@@ -40,7 +40,7 @@ describe('/v1/files/:fileId/workspace', () => {
             contentPaths: {
                 v1: {
                     full: '/v1/files/destination/documents/example-file.pdf',
-                    workspace: '/v1/files/destination/example-file.pdf',
+                    workspace: null,
                 },
             },
         });

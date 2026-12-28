@@ -3,8 +3,8 @@ import * as z from 'zod';
 import {
     FileDTOSchema,
     FileMetadataSchema,
-    FileNameSchema,
-    FileNamespaceSchema,
+    FileNameForWriteSchema,
+    FileNamespaceForWriteSchema,
 } from '../../../../domain/schemas/file/file.schema.ts';
 import { IdSchema } from '../../../../domain/schemas/id.schema.ts';
 
@@ -15,8 +15,8 @@ export const UpdateFileByIdPathParametersSchema = z.object({ fileId: IdSchema })
 
 export const UpdateFileByIdRequestBodySchema = z
     .strictObject({
-        name: FileNameSchema,
-        namespace: FileNamespaceSchema,
+        name: FileNameForWriteSchema,
+        namespace: FileNamespaceForWriteSchema,
         metadata: FileMetadataSchema,
     })
     .partial()

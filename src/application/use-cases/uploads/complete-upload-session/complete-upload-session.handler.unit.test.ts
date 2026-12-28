@@ -102,6 +102,39 @@ describe('CompleteUploadSessionHandler', () => {
         expect(storage.prepareUpload).not.toHaveBeenCalled();
     });
 
+    test('validates part continuity across pages before preparing the merge', async () => {
+        // ARRANGE
+        const parts = Array.from({ length: 101 }, (_, index) =>
+            createUploadSessionFileChunk({
+                initialByte: BigInt(index),
+                lastByte: BigInt(index + 1),
+                partSign: index + 1,
+                status: 'completed',
+            })
+        );
+        const { handler, storage, uploadSessionFileChunksRepository, applicationsRepository } =
+            createCompleteUploadSessionFixture(
+                createUploadSession({ totalSizeBytes: '101' }, parts)
+            );
+        applicationsRepository.findByIdForUpdate.mockResolvedValue(
+            createApplication({ id: applicationId, reservedBytes: 101n })
+        );
+        storage.prepareUpload.mockResolvedValue({
+            sizeBytes: 101n,
+            checksumSha256: filePublicationMetadata.checksum,
+        });
+        uploadSessionFileChunksRepository.getPartRange
+            .mockResolvedValueOnce(parts.slice(0, 100))
+            .mockResolvedValueOnce(parts.slice(100));
+
+        // ACT
+        const result = await handler.execute(command);
+
+        // ASSERT
+        expect(result.ok).toBe(true);
+        expect(storage.prepareUpload).toHaveBeenCalledExactlyOnceWith(uploadId, 101);
+    });
+
     test.each(['missing', 'short'] as const)('refuses %s staged bytes', async (scenario) => {
         // ARRANGE
         const { handler, storage, uploadSessionsRepository } = createCompleteUploadSessionFixture();
@@ -155,7 +188,7 @@ describe('CompleteUploadSessionHandler', () => {
         }
     );
 
-    test.each(['session', 'chunk lookup', 'application', 'final session'] as const)(
+    test.each(['session', 'application', 'final session'] as const)(
         'returns not found when the %s is unavailable',
         async (missing) => {
             // ARRANGE
@@ -164,10 +197,6 @@ describe('CompleteUploadSessionHandler', () => {
             switch (missing) {
                 case 'session': {
                     uploadSessionsRepository.findByIdForUpdate.mockResolvedValueOnce(null);
-                    break;
-                }
-                case 'chunk lookup': {
-                    uploadSessionsRepository.findByIdWithChunks.mockResolvedValueOnce(null);
                     break;
                 }
                 case 'application': {

@@ -97,7 +97,7 @@ describe('UploadSimpleFileHandler', () => {
             objectName,
             'objects'
         );
-        expect(storageHandlerService.write).toHaveBeenCalledBefore(storageLock.acquire);
+        expect(storageLock.acquire).toHaveBeenCalledBefore(storageHandlerService.write);
         expect(storageLock.acquire).toHaveBeenCalledBefore(
             applicationsRepository.findByIdForUpdate
         );
@@ -204,7 +204,7 @@ describe('UploadSimpleFileHandler', () => {
     );
 
     test.each(['application', 'app quota', 'system quota'] as const)(
-        'removes the object if %s becomes unavailable before the transaction commits',
+        'rejects publication if %s becomes unavailable under the lock',
         async (kind) => {
             // ARRANGE
             const {
@@ -239,12 +239,41 @@ describe('UploadSimpleFileHandler', () => {
             );
             expect(events).toEqual(['begin', 'rollback']);
             expect(filesRepository.insert).not.toHaveBeenCalled();
-            expect(storageHandlerService.remove).toHaveBeenCalledExactlyOnceWith(
-                objectName,
-                'objects'
-            );
+            expect(storageHandlerService.write).not.toHaveBeenCalled();
+            expect(storageHandlerService.remove).not.toHaveBeenCalled();
         }
     );
+
+    test('protects the outstanding upload headroom before writing a simple file', async () => {
+        // ARRANGE
+        const { handler, uploadSessionsRepository, storageHandlerService } =
+            createUploadSimpleFileFixture();
+        uploadSessionsRepository.getAdmissionUsage.mockResolvedValue({
+            outstandingSessions: 0n,
+            pendingBytes: 84n,
+        });
+
+        // ACT
+        const result = await handler.execute(command);
+
+        // ASSERT
+        expect(result).toEqual(failure(REQUESTED_QUOTA_EXCEEDED_AVAILABLE));
+        expect(storageHandlerService.write).not.toHaveBeenCalled();
+    });
+
+    test('does not remove an existing destination when publication fails', async () => {
+        // ARRANGE
+        const { handler, storageHandlerService } = createUploadSimpleFileFixture();
+        const error = new Error('Destination exists');
+        storageHandlerService.write.mockRejectedValue(error);
+
+        // ACT
+        const result = handler.execute(command);
+
+        // ASSERT
+        await expect(result).rejects.toBe(error);
+        expect(storageHandlerService.remove).not.toHaveBeenCalled();
+    });
 
     test('removes the object when the database rejects the file insert', async () => {
         // ARRANGE

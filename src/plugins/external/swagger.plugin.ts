@@ -8,6 +8,7 @@ import { TOKEN_AUTHENTICATION_SECURITY_SCHEMES } from '../../api/plugins/authori
 import { SUPPORTED_FASTIFY_VERSIONS } from '../../api/shared/fastify-versions.ts';
 import { PLUGIN_NAMES } from '../../api/shared/plugin-names.ts';
 import { ROUTE_SWAGGER_TAGS } from '../../api/shared/route-prefixes.ts';
+import { apiErrorSchema } from '../../schemas/error.schema.ts';
 
 export default fp(
     async function swaggerPlugin(app) {
@@ -43,7 +44,29 @@ export default fp(
             // Generate OpenAPI directly from Zod, including shared schemas and their component references.
             ...fastifyZodOpenApiTransformers,
             transform(input) {
-                const transformed = fastifyZodOpenApiTransformers.transform(input);
+                const schema = input.schema;
+                if (!schema?.response) return fastifyZodOpenApiTransformers.transform(input);
+                const transformed = fastifyZodOpenApiTransformers.transform({
+                    ...input,
+                    schema: {
+                        ...schema,
+                        response: {
+                            ...(schema.response as Record<number, unknown>),
+                            429: {
+                                description:
+                                    'Request limit reached. Wait for Retry-After seconds before retrying.',
+                                headers: {
+                                    'Retry-After': {
+                                        type: 'integer',
+                                        minimum: 1,
+                                        description: 'Seconds until the next attempt.',
+                                    },
+                                },
+                                content: { 'application/json': { schema: apiErrorSchema } },
+                            },
+                        },
+                    },
+                });
                 // The Zod transformer drops headers from responses without content.
                 for (const [statusCode, response] of Object.entries(input.schema?.response ?? {})) {
                     const transformedResponse = (

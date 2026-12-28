@@ -8,7 +8,10 @@ export interface ApplicationFilters {
 }
 
 /** Management persistence: application IDs identify tenants; callers establish operator authority. */
-export interface ApplicationsRepositoryPort extends PagePaginationRepositoryPort<Application> {
+export interface ApplicationsRepositoryPort extends Omit<
+    PagePaginationRepositoryPort<Application>,
+    'update'
+> {
     /**
      * Total assigned quota across every status, including retained/deleted applications.
      * Existing usage + upload reservations remain charged when a quota was lowered below them.
@@ -28,8 +31,11 @@ export interface ApplicationsRepositoryPort extends PagePaginationRepositoryPort
         id: Application['id'],
         reservedBytes: Application['reservedBytes']
     ): Promise<void>;
-    /** Administrative metadata only; usage/reservation accounting is preserved. */
-    update(application: Application): Promise<Application>;
+    /** Each write returns the stored row and changes only its own field and updatedAt. */
+    updateName(application: Application): Promise<Application>;
+    updateStatus(application: Application): Promise<Application>;
+    /** Requires the storage lock followed by the application row lock. */
+    updateQuota(application: Application): Promise<Application>;
     /** Marks the application deleted while preserving its row and accounting. */
     delete(id: Application['id']): Promise<void>;
 }

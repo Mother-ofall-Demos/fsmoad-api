@@ -7,6 +7,17 @@ import { SlugGeneratorService } from './slug-generator.service.ts';
 describe('SlugGeneratorService', () => {
     const service = new SlugGeneratorService();
 
+    test('bounds a transliterated title and removes a trailing hyphen at the cut', () => {
+        // ARRANGE
+        const title = '中文'.repeat(60);
+
+        // ACT
+        const slug = service.generate(title);
+
+        // ASSERT
+        expect(slug).toBe('zhong-wen-'.repeat(30).slice(0, -1));
+    });
+
     test.each([
         ['Café & Crème 2026', 'cafe-creme-2026'],
         ['Καλημέρα κόσμε', 'kalimera-kosme'],

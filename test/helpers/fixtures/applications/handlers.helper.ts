@@ -169,10 +169,12 @@ export function createAdminActionChangeApplicationQuotaByIdFixture({
         events.push('find');
         return dependencies.application;
     });
-    dependencies.applicationsRepository.update.mockImplementation(async (updatedApplication) => {
-        events.push('update');
-        return updatedApplication;
-    });
+    dependencies.applicationsRepository.updateQuota.mockImplementation(
+        async (updatedApplication) => {
+            events.push('update');
+            return updatedApplication;
+        }
+    );
 
     return {
         dependencies,

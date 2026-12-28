@@ -10,7 +10,6 @@ const getQuotaStorageRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         method: 'GET',
         url: '/quota',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get total assigned storage quota across all applications',
             description:

@@ -4,10 +4,7 @@ import { describe, expect, test } from 'vitest';
 
 import { createFile } from '../../../../../test/helpers/factories/file.helper.ts';
 import { createGetFileByIdContentFixture } from '../../../../../test/helpers/fixtures/files/content.helper.ts';
-import {
-    StorageEngineByteRangeExceedsMaxSizeError,
-    StorageEngineInvalidByteRangeError,
-} from '../../../../domain/errors/storage-engine.errors.ts';
+import { StorageEngineInvalidByteRangeError } from '../../../../domain/errors/storage-engine.errors.ts';
 import { failure, success } from '../../../../domain/shared/result.shared.ts';
 import { FILE_STATUS } from '../../../../domain/types/file/status.type.ts';
 import { FILE_CONTENT_DISPOSITION } from '../../../../domain/types/storage-engine/file-content-disposition.types.ts';
@@ -39,7 +36,11 @@ describe('GetFileByIdContentHandler', () => {
             const actual = await handler.execute(command);
 
             // ASSERT
-            expect(actual).toEqual(failure(FILE_CONTENT_BYTE_RANGE_REQUIRED));
+            expect(actual).toEqual({
+                ok: false,
+                reason: FILE_CONTENT_BYTE_RANGE_REQUIRED,
+                sizeBytes,
+            });
             expect(read).not.toHaveBeenCalled();
             expect(readRange).not.toHaveBeenCalled();
         }
@@ -86,7 +87,7 @@ describe('GetFileByIdContentHandler', () => {
                     content: {
                         contentType: 'application/octet-stream',
                         contentLength: BigInt(content.length),
-                        contentDisposition: `${command.disposition}; filename*=UTF-8''${file.name.value}`,
+                        contentDisposition: `attachment; filename*=UTF-8''${file.name.value}`,
                     },
                     fsmoad: {
                         fileMimeType: 'application/octet-stream',
@@ -143,7 +144,6 @@ describe('GetFileByIdContentHandler', () => {
         { initialByte: -1n, lastByte: 0n },
         { initialByte: 0n, lastByte: -1n },
         { initialByte: 2n, lastByte: 1n },
-        { initialByte: 0n, lastByte: 4n },
         { initialByte: 4n, lastByte: 4n },
     ])('returns an invalid range failure for bounds %o using persisted metadata', async (range) => {
         // ARRANGE
@@ -153,7 +153,11 @@ describe('GetFileByIdContentHandler', () => {
         const actual = await handler.execute({ ...command, range });
 
         // ASSERT
-        expect(actual).toEqual(failure(FILE_CONTENT_BYTE_RANGE_INVALID));
+        expect(actual).toEqual({
+            ok: false,
+            reason: FILE_CONTENT_BYTE_RANGE_INVALID,
+            sizeBytes: 4n,
+        });
         expect(read).not.toHaveBeenCalled();
         expect(readRange).not.toHaveBeenCalled();
     });
@@ -168,7 +172,11 @@ describe('GetFileByIdContentHandler', () => {
         const actual = await handler.execute({ ...command, range });
 
         // ASSERT
-        expect(actual).toEqual(failure(FILE_CONTENT_BYTE_RANGE_INVALID));
+        expect(actual).toEqual({
+            ok: false,
+            reason: FILE_CONTENT_BYTE_RANGE_INVALID,
+            sizeBytes: 4n,
+        });
         expect(readRange).toHaveBeenCalledExactlyOnceWith(
             `${file.objectId.value}_${file.id.value}`,
             'objects',
@@ -190,29 +198,32 @@ describe('GetFileByIdContentHandler', () => {
         await expect(actual).rejects.toBe(error);
     });
 
-    test('propagates the storage engine error for a range larger than 5 MiB', async () => {
+    test('rejects a range larger than 5 MiB before accessing storage', async () => {
         // ARRANGE
         const { handler, readRange } = createGetFileByIdContentFixture(
             createFile({ sizeBytes: 5_242_881n })
         );
-        const error = new StorageEngineByteRangeExceedsMaxSizeError();
-        readRange.mockRejectedValueOnce(error);
 
         // ACT
-        const actual = handler.execute({
+        const actual = await handler.execute({
             ...command,
             range: { initialByte: 0n, lastByte: 5_242_880n },
         });
 
         // ASSERT
-        await expect(actual).rejects.toBe(error);
+        expect(actual).toEqual({
+            ok: false,
+            reason: FILE_CONTENT_BYTE_RANGE_INVALID,
+            sizeBytes: 5_242_881n,
+        });
+        expect(readRange).not.toHaveBeenCalled();
     });
 
     test.each([
         [FILE_CONTENT_DISPOSITION.ATTACHMENT, "attachment; filename*=UTF-8''example-file.pdf"],
-        [FILE_CONTENT_DISPOSITION.INLINE, "inline; filename*=UTF-8''example-file.pdf"],
+        [FILE_CONTENT_DISPOSITION.INLINE, "attachment; filename*=UTF-8''example-file.pdf"],
     ])(
-        'returns the stored bytes and %s headers for the scoped file',
+        'returns the stored bytes with %s requested for the scoped file',
         async (disposition, contentDisposition) => {
             // ARRANGE
             const { handler, read } = createGetFileByIdContentFixture();

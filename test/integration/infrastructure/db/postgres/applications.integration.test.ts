@@ -52,7 +52,7 @@ describe('applications', () => {
         if (!persisted) throw new Error('Missing persisted application');
         // ASSERT
         expect(toApplicationDTO(persisted).usedBytes).toBe('9007199254740993');
-        const updated = await applicationsRepository.update(application);
+        const updated = await applicationsRepository.updateName(application);
         expect(updated.usedBytes.value).toBe(9_007_199_254_740_993n);
         await expect(
             database.query('UPDATE "applications" SET "quotaBytes" = -1 WHERE "id" = $id', {

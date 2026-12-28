@@ -1,12 +1,27 @@
 import type { UpdateSessionFileChunk } from '../entities/upload-session/file-chunk.entity.ts';
 import type { PagePaginationRepositoryPort } from './page-pagination-repository.port.ts';
 
+export interface UploadProgress {
+    /** End of the uninterrupted sequence of complete parts starting at byte zero. */
+    resumeOffset: bigint;
+    /** Sum of committed bytes, including parts beyond a gap. */
+    committedBytes: bigint;
+}
+
 /** The upload ID must come from a session authorized for the current application. */
 export interface UploadSessionFileChunksRepositoryPort extends PagePaginationRepositoryPort<
     UpdateSessionFileChunk,
     [],
     UpdateSessionFileChunk['uploadId']
 > {
+    /** Read a bounded interval without scanning earlier pages or counting the whole upload. */
+    getPartRange(
+        uploadId: UpdateSessionFileChunk['uploadId'],
+        first: number,
+        limit: number
+    ): Promise<UpdateSessionFileChunk[]>;
+    getCommittedBytes(uploadId: UpdateSessionFileChunk['uploadId']): Promise<bigint>;
+    getUploadProgress(uploadId: UpdateSessionFileChunk['uploadId']): Promise<UploadProgress>;
     findByPartSign(
         uploadId: UpdateSessionFileChunk['uploadId'],
         partSign: UpdateSessionFileChunk['partSign']

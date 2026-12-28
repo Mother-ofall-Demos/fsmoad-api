@@ -6,19 +6,20 @@ export const FileContentRequestHeadersSchema = z
     .looseObject({
         [FILE_CONTENT_RANGE_HEADER]: z
             .string()
-            .regex(/^\d+-\d*$/)
+            .regex(/^(?:(?:bytes=)?\d+-\d*|bytes=-\d+)$/i)
             .transform((value) => {
-                const [initialByte, lastByte] = value.split('-');
+                const [initialByte, lastByte] = value.replace(/^bytes=/i, '').split('-');
+                if (!initialByte) return { suffixLength: BigInt(lastByte!) };
                 return {
-                    initialByte: BigInt(initialByte!),
+                    initialByte: BigInt(initialByte),
                     lastByte: lastByte ? BigInt(lastByte) : undefined,
                 };
             })
             .optional()
             .meta({
                 description:
-                    'Inclusive byte positions in initial-last or initial- format. Omitting last selects up to 5 MiB, capped at the file end. A range is required for files larger than 5 MiB.',
-                examples: ['0-1023', '0-'],
+                    'One byte range. Inclusive positions, open-ended reads of up to 5 MiB, or a suffix. Range takes precedence over offset. Legacy initial-last and initial- forms are deprecated.',
+                examples: ['bytes=0-1023', 'bytes=1024-', 'bytes=-512'],
             }),
     })
     .meta({ id: 'FileContentRequestHeadersSchema' });

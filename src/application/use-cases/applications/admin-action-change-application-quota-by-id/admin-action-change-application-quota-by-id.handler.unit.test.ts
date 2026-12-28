@@ -51,7 +51,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
                 'commit',
             ]);
 
-            expect(dependencies.applicationsRepository.update).toHaveBeenCalledExactlyOnceWith(
+            expect(dependencies.applicationsRepository.updateQuota).toHaveBeenCalledExactlyOnceWith(
                 dependencies.application
             );
         }
@@ -86,7 +86,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
         // ASSERT
         expect(actual).toEqual(failure(APPLICATION_NOT_FOUND));
         expect(events.at(-1)).toBe('rollback');
-        expect(dependencies.applicationsRepository.update).not.toHaveBeenCalled();
+        expect(dependencies.applicationsRepository.updateQuota).not.toHaveBeenCalled();
     });
 
     test.each([
@@ -104,7 +104,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
         // ASSERT
         expect(actual).toEqual(failure(REQUESTED_QUOTA_LESS_THAN_USED_AND_RESERVED));
         expect(dependencies.application.quotaBytes.value).toBe(40n);
-        expect(dependencies.applicationsRepository.update).not.toHaveBeenCalled();
+        expect(dependencies.applicationsRepository.updateQuota).not.toHaveBeenCalled();
 
         expect(events.at(-1)).toBe('rollback');
     });
@@ -150,7 +150,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
         // ASSERT
         expect(actual).toEqual(failure(REQUESTED_QUOTA_EXCEEDED_AVAILABLE));
         expect(dependencies.application.quotaBytes.value).toBe(40n);
-        expect(dependencies.applicationsRepository.update).not.toHaveBeenCalled();
+        expect(dependencies.applicationsRepository.updateQuota).not.toHaveBeenCalled();
 
         expect(events.at(-1)).toBe('rollback');
     });
@@ -244,7 +244,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
     test('returns the persisted application so its latest counters are reflected in the DTO', async () => {
         // ARRANGE
         const { handler, dependencies } = createAdminActionChangeApplicationQuotaByIdFixture();
-        dependencies.applicationsRepository.update.mockResolvedValueOnce(
+        dependencies.applicationsRepository.updateQuota.mockResolvedValueOnce(
             createApplication({
                 id: applicationId,
                 quotaBytes: 70n,
@@ -268,7 +268,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
         // ARRANGE
         const { handler, dependencies, events } =
             createAdminActionChangeApplicationQuotaByIdFixture();
-        dependencies.applicationsRepository.update.mockRejectedValueOnce(
+        dependencies.applicationsRepository.updateQuota.mockRejectedValueOnce(
             new EntityNotFoundError('Application', applicationId)
         );
 
@@ -322,7 +322,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
                 allocation: dependencies.applicationsRepository.getAllocatedQuotaBytes,
                 capacity: dependencies.diskSpaceService.getSpace,
                 lookup: dependencies.applicationsRepository.findByIdForUpdate,
-                update: dependencies.applicationsRepository.update,
+                update: dependencies.applicationsRepository.updateQuota,
             };
             operations[stage].mockRejectedValueOnce(error);
 
@@ -349,7 +349,7 @@ describe('AdminActionChangeApplicationQuotaByIdHandler', () => {
 
         // ASSERT
         await expect(actual).rejects.toBe(error);
-        expect(dependencies.applicationsRepository.update).not.toHaveBeenCalled();
+        expect(dependencies.applicationsRepository.updateQuota).not.toHaveBeenCalled();
         expect(events.at(-1)).toBe('rollback');
     });
 });

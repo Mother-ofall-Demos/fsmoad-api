@@ -3,16 +3,26 @@ import { access, lstat, statfs } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { HealthCheckPort } from '../../../domain/ports/health-check.port.ts';
+import { assertStorageVolume } from './storage-volume.ts';
 
 /** Read-only availability check; no payload traversal or directory creation. */
 export class LocalDirectoryHealthCheckService implements HealthCheckPort {
     private readonly directoryPath: string;
+    private readonly requiredVolume?: string;
 
-    constructor({ directoryPath }: { directoryPath: string }) {
+    constructor({
+        directoryPath,
+        requiredVolume,
+    }: {
+        directoryPath: string;
+        requiredVolume?: string;
+    }) {
         this.directoryPath = directoryPath;
+        this.requiredVolume = requiredVolume;
     }
 
     public async check(): Promise<void> {
+        if (this.requiredVolume) await assertStorageVolume(this.requiredVolume);
         const directory = await this.findExistingDirectory(this.directoryPath);
         await access(directory, constants.R_OK | constants.W_OK | constants.X_OK);
         const statistics = await statfs(directory, { bigint: true });

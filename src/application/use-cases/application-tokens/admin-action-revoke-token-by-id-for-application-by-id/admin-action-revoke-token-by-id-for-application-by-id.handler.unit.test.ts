@@ -36,14 +36,14 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
         // ASSERT
         expect(actual).toEqual(success({ ...original, revokedAt: revokedAt.toISOString() }));
 
-        expect(applicationTokensRepository.update).toHaveBeenCalledExactlyOnceWith(
+        expect(applicationTokensRepository.revoke).toHaveBeenCalledExactlyOnceWith(
             Id.from(applicationId),
             token
         );
 
         expect(applicationTokensRepository.insert).not.toHaveBeenCalled();
         expect(applicationTokensRepository.delete).not.toHaveBeenCalled();
-        expect(applicationsRepository.update).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateStatus).not.toHaveBeenCalled();
     });
 
     test('preserves the initial revocation timestamp on repeated requests', async () => {
@@ -61,7 +61,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
         expect(actual).toEqual(first);
         expect(token.revokedAt).toBe(revokedAt);
 
-        expect(applicationTokensRepository.update).toHaveBeenCalledTimes(2);
+        expect(applicationTokensRepository.revoke).toHaveBeenCalledTimes(2);
     });
 
     test('returns the persisted metadata rather than the initially loaded token', async () => {
@@ -73,7 +73,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
             application: createApplication({ id: applicationId, name: 'Latest application name' }),
             lastUsedAt: new Date('2026-11-13T10:00:00.000Z'),
         });
-        applicationTokensRepository.update.mockResolvedValueOnce(persisted);
+        applicationTokensRepository.revoke.mockResolvedValueOnce(persisted);
 
         // ACT
         const actual = await handler.execute(command);
@@ -88,7 +88,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
             // ARRANGE
             const { handler, applicationsRepository, applicationTokensRepository } =
                 createAdminActionRevokeTokenByIdForApplicationByIdFixture();
-            applicationsRepository.findById.mockResolvedValueOnce(
+            applicationsRepository.findByIdForUpdate.mockResolvedValueOnce(
                 state === 'missing' ? null : createApplication({ id: applicationId, status: state })
             );
 
@@ -100,7 +100,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
                 failure(state === 'suspended' ? APPLICATION_SUSPENDED : APPLICATION_NOT_FOUND)
             );
 
-            expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+            expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
         }
     );
 
@@ -115,14 +115,14 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
 
         // ASSERT
         expect(actual).toEqual(failure(APPLICATION_TOKEN_NOT_FOUND));
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
     });
 
     test('returns token-not-found if the token disappears before the update', async () => {
         // ARRANGE
         const { handler, applicationTokensRepository } =
             createAdminActionRevokeTokenByIdForApplicationByIdFixture();
-        applicationTokensRepository.update.mockRejectedValueOnce(
+        applicationTokensRepository.revoke.mockRejectedValueOnce(
             new EntityNotFoundError('ApplicationToken', tokenId)
         );
 
@@ -146,7 +146,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
             // ASSERT
             await expect(actual).rejects.toBeInstanceOf(DomainError);
 
-            expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+            expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
         }
     );
 
@@ -155,7 +155,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
         const { handler, applicationsRepository, applicationTokensRepository } =
             createAdminActionRevokeTokenByIdForApplicationByIdFixture();
         const error = new Error('Application lookup failed');
-        applicationsRepository.findById.mockRejectedValueOnce(error);
+        applicationsRepository.findByIdForUpdate.mockRejectedValueOnce(error);
 
         // ACT
         const actual = handler.execute(command);
@@ -163,7 +163,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
         // ASSERT
         await expect(actual).rejects.toBe(error);
 
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
     });
 
     test('propagates token lookup failures without updating', async () => {
@@ -178,7 +178,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
 
         // ASSERT
         await expect(actual).rejects.toBe(error);
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
     });
 
     test('propagates clock failures without revoking or persisting the token', async () => {
@@ -196,7 +196,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
         // ASSERT
         await expect(actual).rejects.toBe(error);
         expect(token.revokedAt).toBeNull();
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
     });
 
     test('propagates unexpected update failures', async () => {
@@ -204,7 +204,7 @@ describe('AdminActionRevokeTokenByIdForApplicationByIdHandler', () => {
         const { handler, applicationTokensRepository } =
             createAdminActionRevokeTokenByIdForApplicationByIdFixture();
         const error = new Error('Token update failed');
-        applicationTokensRepository.update.mockRejectedValueOnce(error);
+        applicationTokensRepository.revoke.mockRejectedValueOnce(error);
 
         // ACT
         const actual = handler.execute(command);

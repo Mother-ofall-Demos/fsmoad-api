@@ -42,14 +42,14 @@ describe('AdminActionUpdateApplicationByIdHandler', () => {
                 })
             );
 
-            expect(applicationsRepository.update).toHaveBeenCalledExactlyOnceWith(application);
+            expect(applicationsRepository.updateName).toHaveBeenCalledExactlyOnceWith(application);
         }
     );
 
     test('returns the persisted application so its latest accounting is reflected in the DTO', async () => {
         // ARRANGE
         const { handler, applicationsRepository } = createAdminActionUpdateApplicationByIdFixture();
-        applicationsRepository.update.mockResolvedValueOnce(
+        applicationsRepository.updateName.mockResolvedValueOnce(
             createApplication({
                 id: applicationId,
                 name: command.name,
@@ -97,14 +97,14 @@ describe('AdminActionUpdateApplicationByIdHandler', () => {
 
         // ASSERT
         expect(actual).toEqual(failure(APPLICATION_NOT_FOUND));
-        expect(applicationsRepository.update).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateName).not.toHaveBeenCalled();
     });
 
     test('returns the expected failure when the application disappears before it is updated', async () => {
         // ARRANGE
         const { handler, application, applicationsRepository } =
             createAdminActionUpdateApplicationByIdFixture();
-        applicationsRepository.update.mockRejectedValueOnce(
+        applicationsRepository.updateName.mockRejectedValueOnce(
             new EntityNotFoundError('Application', applicationId)
         );
 
@@ -113,7 +113,7 @@ describe('AdminActionUpdateApplicationByIdHandler', () => {
 
         // ASSERT
         expect(actual).toEqual(failure(APPLICATION_NOT_FOUND));
-        expect(applicationsRepository.update).toHaveBeenCalledExactlyOnceWith(application);
+        expect(applicationsRepository.updateName).toHaveBeenCalledExactlyOnceWith(application);
     });
 
     test.each(['', 'not-a-uuid'])(
@@ -129,7 +129,7 @@ describe('AdminActionUpdateApplicationByIdHandler', () => {
             // ASSERT
             await expect(actual).rejects.toBeInstanceOf(DomainError);
 
-            expect(applicationsRepository.update).not.toHaveBeenCalled();
+            expect(applicationsRepository.updateName).not.toHaveBeenCalled();
         }
     );
 
@@ -146,10 +146,10 @@ describe('AdminActionUpdateApplicationByIdHandler', () => {
 
         expect(application.name.value).toBe('Example');
         expect(application.updatedAt.toISOString()).toBe('2026-11-07T10:00:00.000Z');
-        expect(applicationsRepository.update).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateName).not.toHaveBeenCalled();
     });
 
-    test.each(['findById', 'update'] as const)(
+    test.each(['findById', 'updateName'] as const)(
         'propagates unexpected %s failures',
         async (operation) => {
             // ARRANGE
@@ -164,7 +164,7 @@ describe('AdminActionUpdateApplicationByIdHandler', () => {
             // ASSERT
             await expect(actual).rejects.toBe(error);
             if (operation === 'findById') {
-                expect(applicationsRepository.update).not.toHaveBeenCalled();
+                expect(applicationsRepository.updateName).not.toHaveBeenCalled();
             }
         }
     );
@@ -183,6 +183,6 @@ describe('AdminActionUpdateApplicationByIdHandler', () => {
 
         // ASSERT
         await expect(actual).rejects.toBe(error);
-        expect(applicationsRepository.update).not.toHaveBeenCalled();
+        expect(applicationsRepository.updateName).not.toHaveBeenCalled();
     });
 });

@@ -13,7 +13,9 @@ import {
     APPLICATION_NOT_FOUND,
     FILE_NAME_ALREADY_EXISTS,
     NOT_MUCH_QUOTA_TO_BE_RESERVED,
+    TOO_MANY_OUTSTANDING_UPLOADS,
     UNSUPPORTED_FILE_TYPE,
+    UPLOAD_CREATION_BUSY,
     WORKSPACE_NOT_FOUND,
 } from './create-upload-session.result.ts';
 
@@ -39,6 +41,7 @@ describe('CreateUploadSessionHandler', () => {
             transactionApplicationsRepository,
             uploadSessionsRepository,
             uploadSessionFileChunksRepository,
+            storageLock,
             events,
         } = createUploadSessionHandlerFixture();
         transactionApplicationsRepository.findByIdForUpdate.mockResolvedValue(
@@ -75,9 +78,14 @@ describe('CreateUploadSessionHandler', () => {
         const [scope, upload] = uploadSessionsRepository.insert.mock.calls[0]!;
         expect(scope).toEqual({ applicationId: application.id, workspaceId: upload.workspaceId });
         expect(upload.id.value).toBe(sessionId);
-        expect(uploadSessionFileChunksRepository.insertMany).toHaveBeenCalledExactlyOnceWith(
-            upload.fileChunks
+        expect(storageLock.acquire).toHaveBeenCalledBefore(
+            transactionApplicationsRepository.findByIdForUpdate
         );
+        expect(uploadSessionsRepository.getAdmissionUsage).toHaveBeenCalledBefore(
+            uploadSessionsRepository.insert
+        );
+        expect(uploadSessionFileChunksRepository.insertMany).toHaveBeenCalledOnce();
+        expect(uploadSessionFileChunksRepository.insertMany.mock.calls[0]![0]).toHaveLength(5);
         expect(uploadSessionFileChunksRepository.insert).not.toHaveBeenCalled();
 
         expect(uploadSessionsRepository.insert).toHaveBeenCalledBefore(
@@ -247,48 +255,55 @@ describe('CreateUploadSessionHandler', () => {
         }
     );
 
-    test.each([
-        'file type',
-        'application',
-        'workspace',
-        'application quota',
-        'system quota',
-    ] as const)('rejects an unavailable %s before starting a transaction', async (kind) => {
-        // ARRANGE
-        const { handler, applicationsRepository, workspacesRepository, diskSpaceService, events } =
-            createUploadSessionHandlerFixture();
-        if (kind === 'application') applicationsRepository.findById.mockResolvedValue(null);
-        if (kind === 'workspace') workspacesRepository.findById.mockResolvedValue(null);
-        if (kind === 'application quota') {
-            applicationsRepository.findById.mockResolvedValue(
-                createApplication({ quotaBytes: 0n })
-            );
-        }
-        if (kind === 'system quota')
-            diskSpaceService.getSpace.mockResolvedValue({
-                usedBytes: 100_000_000n,
-                availableBytes: 0n,
+    test.each(['file type', 'application', 'workspace', 'application quota'] as const)(
+        'rejects an unavailable %s before starting a transaction',
+        async (kind) => {
+            // ARRANGE
+            const { handler, applicationsRepository, workspacesRepository, events } =
+                createUploadSessionHandlerFixture();
+            if (kind === 'application') applicationsRepository.findById.mockResolvedValue(null);
+            if (kind === 'workspace') workspacesRepository.findById.mockResolvedValue(null);
+            if (kind === 'application quota') {
+                applicationsRepository.findById.mockResolvedValue(
+                    createApplication({ quotaBytes: 0n })
+                );
+            }
+            const reasons = {
+                'file type': UNSUPPORTED_FILE_TYPE,
+                application: APPLICATION_NOT_FOUND,
+                workspace: WORKSPACE_NOT_FOUND,
+                'application quota': NOT_MUCH_QUOTA_TO_BE_RESERVED,
+            };
+
+            // ACT
+            const actual = await handler.execute({
+                ...command,
+                mimeType: kind === 'file type' ? 'application/x-unknown-fixture' : command.mimeType,
             });
-        const reasons = {
-            'file type': UNSUPPORTED_FILE_TYPE,
-            application: APPLICATION_NOT_FOUND,
-            workspace: WORKSPACE_NOT_FOUND,
-            'application quota': NOT_MUCH_QUOTA_TO_BE_RESERVED,
-            'system quota': NOT_MUCH_QUOTA_TO_BE_RESERVED,
-        };
 
-        // ACT
-        const actual = await handler.execute({
-            ...command,
-            mimeType: kind === 'file type' ? 'application/x-unknown-fixture' : command.mimeType,
-        });
+            // ASSERT
+            expect(actual).toEqual(failure(reasons[kind]));
+            expect(events).toEqual([]);
+        }
+    );
 
-        // ASSERT
-        expect(actual).toEqual(failure(reasons[kind]));
-        expect(events).toEqual([]);
-    });
+    test.each(['suspended', 'deleted'] as const)(
+        'rejects a %s application before preparing the upload',
+        async (status) => {
+            // ARRANGE
+            const { handler, applicationsRepository, events } = createUploadSessionHandlerFixture();
+            applicationsRepository.findById.mockResolvedValue(createApplication({ status }));
 
-    test.each(['application', 'application quota'] as const)(
+            // ACT
+            const actual = await handler.execute(command);
+
+            // ASSERT
+            expect(actual).toEqual(failure(APPLICATION_NOT_FOUND));
+            expect(events).toEqual([]);
+        }
+    );
+
+    test.each(['application', 'suspended', 'deleted', 'application quota'] as const)(
         'rolls back without writing if the %s becomes unavailable before persistence',
         async (kind) => {
             // ARRANGE
@@ -299,13 +314,17 @@ describe('CreateUploadSessionHandler', () => {
                 uploadSessionFileChunksRepository,
                 events,
             } = createUploadSessionHandlerFixture();
+            const lockedApplications = {
+                application: null,
+                suspended: createApplication({ status: 'suspended' }),
+                deleted: createApplication({ status: 'deleted' }),
+                'application quota': createApplication({
+                    quotaBytes: 100_000_000n,
+                    reservedBytes: 100_000_000n - command.totalSizeBytes + 1n,
+                }),
+            };
             transactionApplicationsRepository.findByIdForUpdate.mockResolvedValue(
-                kind === 'application'
-                    ? null
-                    : createApplication({
-                          quotaBytes: 100_000_000n,
-                          reservedBytes: 100_000_000n - command.totalSizeBytes + 1n,
-                      })
+                lockedApplications[kind]
             );
 
             // ACT
@@ -314,7 +333,9 @@ describe('CreateUploadSessionHandler', () => {
             // ASSERT
             expect(actual).toEqual(
                 failure(
-                    kind === 'application' ? APPLICATION_NOT_FOUND : NOT_MUCH_QUOTA_TO_BE_RESERVED
+                    kind === 'application quota'
+                        ? NOT_MUCH_QUOTA_TO_BE_RESERVED
+                        : APPLICATION_NOT_FOUND
                 )
             );
             expect(uploadSessionsRepository.insert).not.toHaveBeenCalled();
@@ -385,6 +406,102 @@ describe('CreateUploadSessionHandler', () => {
         }
     );
 
+    test('rejects a declaration that exceeds tenant capacity before allocating parts', async () => {
+        // ARRANGE
+        const { handler, events, uploadSessionFileChunksRepository } =
+            createUploadSessionHandlerFixture();
+
+        // ACT
+        const result = await handler.execute({
+            ...command,
+            totalSizeBytes: 9_223_372_036_854_775_807n,
+        });
+
+        // ASSERT
+        expect(result).toEqual(failure(NOT_MUCH_QUOTA_TO_BE_RESERVED));
+        expect(uploadSessionFileChunksRepository.insertMany).not.toHaveBeenCalled();
+        expect(events).toEqual([]);
+    });
+
+    test('bounds initial allocation for the largest representable tenant quota', async () => {
+        // ARRANGE
+        const size = 9_223_372_036_854_775_807n;
+        const {
+            handler,
+            applicationsRepository,
+            transactionApplicationsRepository,
+            uploadSessionFileChunksRepository,
+        } = createUploadSessionHandlerFixture(2n * size);
+        const tenant = createApplication({ quotaBytes: size });
+        applicationsRepository.findById.mockResolvedValue(tenant);
+        transactionApplicationsRepository.findByIdForUpdate.mockResolvedValue(tenant);
+
+        // ACT
+        const result = await handler.execute({ ...command, totalSizeBytes: size });
+
+        // ASSERT
+        expect(uploadSessionFileChunksRepository.insertMany).toHaveBeenCalledOnce();
+        expect(uploadSessionFileChunksRepository.insertMany.mock.calls[0]![0]).toHaveLength(100);
+        expect(result).toMatchObject({
+            ok: true,
+            value: {
+                totalSizeBytes: size.toString(),
+                partsPagination: { page: 1, totalRecords: 1_759_218_604_442, hasNext: true },
+            },
+        });
+        expect(result.ok && result.value.fileChunks).toHaveLength(100);
+    });
+
+    test('rejects a concurrent creation before accessing the application', async () => {
+        // ARRANGE
+        const { handler, applicationsRepository, uploadCreationLimiter } =
+            createUploadSessionHandlerFixture();
+        uploadCreationLimiter.tryAcquire(command.applicationId);
+        uploadCreationLimiter.tryAcquire(command.applicationId);
+
+        // ACT
+        const result = await handler.execute(command);
+
+        // ASSERT
+        expect(result).toEqual(failure(UPLOAD_CREATION_BUSY));
+        expect(applicationsRepository.findById).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        {
+            outstandingSessions: 16n,
+            pendingBytes: 0n,
+            reason: TOO_MANY_OUTSTANDING_UPLOADS,
+            size: 0n,
+        },
+        {
+            outstandingSessions: 1n,
+            pendingBytes: 99_999_995n,
+            reason: NOT_MUCH_QUOTA_TO_BE_RESERVED,
+            size: 3n,
+        },
+    ])(
+        'rejects $reason under the lock before writing the session or chunks',
+        async ({ outstandingSessions, pendingBytes, reason, size }) => {
+            // ARRANGE
+            const { handler, uploadSessionsRepository, uploadSessionFileChunksRepository, events } =
+                createUploadSessionHandlerFixture();
+            uploadSessionsRepository.getAdmissionUsage.mockResolvedValue({
+                outstandingSessions,
+                pendingBytes,
+            });
+
+            // ACT
+            const result = await handler.execute({ ...command, totalSizeBytes: size });
+
+            // ASSERT
+            expect(result).toEqual(failure(reason));
+            expect(uploadSessionsRepository.insert).not.toHaveBeenCalled();
+            expect(uploadSessionFileChunksRepository.insertMany).not.toHaveBeenCalled();
+            expect(events).toEqual(['begin', 'rollback']);
+        }
+    );
+
     test('persists a zero-byte session without chunks or an additional reservation', async () => {
         // ARRANGE
         const {
@@ -402,7 +519,7 @@ describe('CreateUploadSessionHandler', () => {
             ok: true,
             value: { totalSizeBytes: '0', fileChunks: [] },
         });
-        expect(uploadSessionFileChunksRepository.insertMany).toHaveBeenCalledExactlyOnceWith([]);
+        expect(uploadSessionFileChunksRepository.insertMany).not.toHaveBeenCalled();
         expect(uploadSessionFileChunksRepository.insert).not.toHaveBeenCalled();
         expect(
             transactionApplicationsRepository.updateReservedBytes

@@ -52,10 +52,10 @@ export class StorageGeneratorService implements StorageGeneratorPort {
      * The contract is: `upload-xxxxxxxxxx.part`
      */
     generateFileStagePartName(partRow: number): string {
-        const partRowString = `${partRow}`;
-        const row =
-            STORAGE_GENERATOR_STAGE_PART_CONSTANT_ROW_FORMAT.slice(0, -partRowString.length) +
-            partRowString;
+        const row = String(partRow).padStart(
+            STORAGE_GENERATOR_STAGE_PART_CONSTANT_ROW_FORMAT.length,
+            '0'
+        );
 
         return `${STORAGE_GENERATOR_STAGE_PART_CONSTANT_PREFIX}${row}${STORAGE_GENERATOR_STAGE_PART_CONSTANT_SUFFIX}`;
     }

@@ -6,6 +6,19 @@ import { Slug as BaseSlug } from '../slug.vo.ts';
 import { Slug } from './slug.vo.ts';
 
 describe('Workspace Slug', () => {
+    test('applies the routing limit only to new slugs', () => {
+        // ARRANGE
+        const slug = 's'.repeat(301);
+
+        // ACT
+        const stored = Slug.from(slug);
+
+        // ASSERT
+        expect(stored.value).toBe(slug);
+        expect(() => Slug.forWrite(slug)).toThrow(DomainError);
+        expect(Slug.forWrite(slug.slice(1)).value).toHaveLength(300);
+    });
+
     test('generates and rehydrates slugs as workspace value objects', () => {
         // ARRANGE
         const generator = new SlugGeneratorService();

@@ -150,7 +150,7 @@ export class StorageEngineInvalidUploadPartCountError extends DomainError {
     readonly statusCode: number;
 
     constructor() {
-        super('The upload part count must be a positive integer of at most ten digits.');
+        super('The upload part count must be a positive safe integer.');
         this.statusCode = 400;
     }
 }

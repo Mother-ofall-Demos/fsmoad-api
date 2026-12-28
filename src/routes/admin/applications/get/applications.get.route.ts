@@ -13,9 +13,6 @@ const getAllApplicationsRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =>
         method: 'GET',
         url: '/',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Get all applications',
             description: 'Get all applications. Requires an administrator bearer token',

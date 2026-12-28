@@ -41,7 +41,7 @@ describe('readFileContentRange', () => {
                 content: {
                     contentType: 'application/octet-stream',
                     contentLength: 3n,
-                    contentDisposition: `${disposition}; filename*=UTF-8''report-final`,
+                    contentDisposition: "attachment; filename*=UTF-8''report-final",
                     xContentTypeOptions: 'nosniff',
                     cacheControl: 'private, no-store',
                 },
@@ -154,6 +154,39 @@ describe('readFileContentRange', () => {
         }
     );
 
+    test.each([
+        { range: { initialByte: 8n, lastByte: 100n }, expectedStart: 8n },
+        { range: { suffixLength: 2n }, expectedStart: 8n },
+        { range: { suffixLength: 100n }, expectedStart: 0n },
+    ])('resolves $range against the file length', async ({ range, expectedStart }) => {
+        // ARRANGE
+        const storageHandlerService = createMockLocalStorageEngineService();
+        const fileStream = Readable.from([]);
+        storageHandlerService.readRange.mockResolvedValueOnce(fileStream);
+
+        // ACT
+        const result = await readFileContentRange({
+            file,
+            objectName,
+            range,
+            disposition: FILE_CONTENT_DISPOSITION.ATTACHMENT,
+            storageHandlerService,
+        });
+
+        // ASSERT
+        expect(result.byteRange).toEqual({
+            initialByte: expectedStart,
+            lastByte: 9n,
+            totalSize: 10n,
+        });
+        expect(storageHandlerService.readRange).toHaveBeenCalledExactlyOnceWith(
+            objectName,
+            'objects',
+            { initialByte: expectedStart, lastByte: 9n }
+        );
+        fileStream.destroy();
+    });
+
     test('accepts a range with no lastByte property', async () => {
         // ARRANGE
         const storageHandlerService = createMockLocalStorageEngineService();
@@ -206,7 +239,7 @@ describe('readFileContentRange', () => {
         { initialByte: -1n, lastByte: 0n },
         { initialByte: 0n, lastByte: -1n },
         { initialByte: 4n, lastByte: 3n },
-        { initialByte: 0n, lastByte: 10n },
+        { suffixLength: 0n },
         { initialByte: 10n, lastByte: 10n },
     ])('rejects invalid bounds %o before reading storage', async (range) => {
         // ARRANGE

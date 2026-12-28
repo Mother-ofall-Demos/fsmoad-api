@@ -7,8 +7,7 @@ import type {
     FileScope,
     FilesRepositoryPort,
 } from '../../../../domain/ports/files-repository.port.ts';
-import type { StorageGeneratorPort } from '../../../../domain/ports/storage/generator.port.ts';
-import type { StorageEnginePort } from '../../../../domain/ports/storage/handler.port.ts';
+import type { PendingObjectDeletionsPort } from '../../../../domain/ports/pending-object-deletions.port.ts';
 import type { StorageLockPort } from '../../../../domain/ports/storage-lock.port.ts';
 import type { UtcDatePort } from '../../../../domain/ports/utc-date.port.ts';
 import type { WorkspacesRepositoryPort } from '../../../../domain/ports/workspaces-repository.port.ts';
@@ -28,12 +27,14 @@ import type { DeleteWorkspaceByIdCommand } from './delete-workspace-by-id.comman
 import {
     type DeleteWorkspaceByIdResult,
     INVALID_WORKSPACE_MOVE_DESTINATION,
+    WORKSPACE_HAS_UPLOAD_SESSIONS,
 } from './delete-workspace-by-id.result.ts';
 import type { DeleteWorkspaceByIdUseCase } from './delete-workspace-by-id.usecase.ts';
 
 interface DeleteWorkspaceTransactionDependencies extends FileNameRepositories {
     applicationsRepository: ApplicationsRepositoryPort;
     filesRepository: FilesRepositoryPort;
+    pendingObjectDeletions: PendingObjectDeletionsPort;
     storageLock: StorageLockPort;
     utcDateService: UtcDatePort;
     workspacesRepository: WorkspacesRepositoryPort;
@@ -42,24 +43,16 @@ interface DeleteWorkspaceTransactionDependencies extends FileNameRepositories {
 export class DeleteWorkspaceByIdHandler implements DeleteWorkspaceByIdUseCase {
     private readonly dbTransaction: DbTransactionPort<DeleteWorkspaceTransactionDependencies>;
     private readonly digitsGenerator: DigitsGeneratorPort;
-    private readonly storageGeneratorService: StorageGeneratorPort;
-    private readonly storageHandlerService: StorageEnginePort;
 
     constructor({
         dbTransaction,
         digitsGenerator,
-        storageGeneratorService,
-        storageHandlerService,
     }: {
         dbTransaction: DbTransactionPort<DeleteWorkspaceTransactionDependencies>;
         digitsGenerator: DigitsGeneratorPort;
-        storageGeneratorService: StorageGeneratorPort;
-        storageHandlerService: StorageEnginePort;
     }) {
         this.dbTransaction = dbTransaction;
         this.digitsGenerator = digitsGenerator;
-        this.storageGeneratorService = storageGeneratorService;
-        this.storageHandlerService = storageHandlerService;
     }
 
     async execute(command: DeleteWorkspaceByIdCommand): Promise<DeleteWorkspaceByIdResult> {
@@ -78,7 +71,22 @@ export class DeleteWorkspaceByIdHandler implements DeleteWorkspaceByIdUseCase {
         }
 
         return this.dbTransaction.execute(async (dependencies) => {
-            const { workspacesRepository } = dependencies;
+            const { applicationsRepository, workspacesRepository, uploadSessionsRepository } =
+                dependencies;
+            if (!destination) {
+                await dependencies.storageLock.acquire();
+            }
+            const application = await applicationsRepository.findByIdForUpdate(applicationId);
+            const source = await workspacesRepository.findByIdForUpdate(applicationId, workspaceId);
+            if (!application || !source) {
+                return failure(WORKSPACE_NOT_FOUND);
+            }
+
+            // The workspace lock prevents new foreign key references until commit.
+            if (await uploadSessionsRepository.existsInWorkspace(scope)) {
+                return failure(WORKSPACE_HAS_UPLOAD_SESSIONS);
+            }
+
             const result = await (destination
                 ? this.moveFiles(
                       scope,
@@ -86,7 +94,7 @@ export class DeleteWorkspaceByIdHandler implements DeleteWorkspaceByIdUseCase {
                       command.autoConfigureConflictedFilenames,
                       dependencies
                   )
-                : this.hardDeleteFiles(scope, dependencies));
+                : this.hardDeleteFiles(scope, application.usedBytes, dependencies));
             if (!result.ok) {
                 return result;
             }
@@ -109,18 +117,13 @@ export class DeleteWorkspaceByIdHandler implements DeleteWorkspaceByIdUseCase {
         autoConfigureConflictedFilenames: boolean,
         dependencies: DeleteWorkspaceTransactionDependencies
     ): Promise<DeleteWorkspaceByIdResult> {
-        const { applicationId, workspaceId } = scope;
-        const { applicationsRepository, filesRepository, workspacesRepository, utcDateService } =
-            dependencies;
-        if (!(await applicationsRepository.findByIdForUpdate(applicationId))) {
-            return failure(WORKSPACE_NOT_FOUND);
-        }
-        const source = await workspacesRepository.findByIdForUpdate(applicationId, workspaceId);
+        const { applicationId } = scope;
+        const { filesRepository, workspacesRepository, utcDateService } = dependencies;
         const destinationWorkspace = await workspacesRepository.findById(
             applicationId,
             destination
         );
-        if (!source || !destinationWorkspace) {
+        if (!destinationWorkspace) {
             return failure(WORKSPACE_NOT_FOUND);
         }
 
@@ -166,26 +169,15 @@ export class DeleteWorkspaceByIdHandler implements DeleteWorkspaceByIdUseCase {
 
     private async hardDeleteFiles(
         scope: FileScope,
+        usedBytes: UsedBytes,
         {
             applicationsRepository,
             filesRepository,
-            storageLock,
-            workspacesRepository,
+            pendingObjectDeletions,
         }: DeleteWorkspaceTransactionDependencies
     ): Promise<DeleteWorkspaceByIdResult> {
-        const { applicationId, workspaceId } = scope;
-        // Match upload's lock order before blocking new references to the workspace.
-        await storageLock.acquire();
-
-        const application = await applicationsRepository.findByIdForUpdate(applicationId);
-        const workspace = await workspacesRepository.findByIdForUpdate(applicationId, workspaceId);
-        if (!application || !workspace) {
-            return failure(WORKSPACE_NOT_FOUND);
-        }
-
         const files = await filesRepository.listAllForUpdate(scope);
         let releasedBytes = 0n;
-        const removeObjectsPromises = [];
         for (const file of files) {
             if (
                 file.isAvailable() ||
@@ -193,24 +185,15 @@ export class DeleteWorkspaceByIdHandler implements DeleteWorkspaceByIdUseCase {
             ) {
                 releasedBytes += file.sizeBytes.value;
             }
-            const objectName = this.storageGeneratorService.generateFinalSystemObjectId(
-                file.objectId.value,
-                file.id.value
-            );
-            removeObjectsPromises.push(this.storageHandlerService.remove(objectName, 'objects'));
         }
 
-        // remove all objects from storage and hard delete the files in the workspace concurrently
-        // persist a deletion state before irreversibly removing objects from storage
-        await Promise.all(removeObjectsPromises);
-
-        // remove objects from storage
+        await pendingObjectDeletions.enqueueWorkspace(scope);
         await filesRepository.hardDeleteBatch(scope);
 
         // Seeded files can predate usage accounting, so a decrement must never go below zero.
-        const remainingBytes = application.usedBytes.value - releasedBytes;
+        const remainingBytes = usedBytes.value - releasedBytes;
         await applicationsRepository.updateUsedBytes(
-            applicationId,
+            scope.applicationId,
             UsedBytes.from(remainingBytes > 0n ? remainingBytes : 0n)
         );
 

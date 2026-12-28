@@ -14,7 +14,6 @@ const getAllResponseLogsRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =>
         method: 'GET',
         url: '/responses',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get all response logs',
             description:

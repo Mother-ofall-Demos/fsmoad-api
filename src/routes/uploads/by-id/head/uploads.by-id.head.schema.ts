@@ -17,7 +17,14 @@ export const UploadCommittedOffsetResponseHeadersSchema = {
     [UPLOAD_COMMITTED_OFFSET_HEADERS.UPLOAD_COMMITTED_OFFSET]: {
         type: 'string',
         pattern: String.raw`^\d+$`,
-        description: 'Number of bytes committed to the upload session so far',
+        description:
+            'End of the contiguous completed prefix. Use this offset for PATCH unless it equals Upload-Length.',
+    },
+    [UPLOAD_COMMITTED_OFFSET_HEADERS.UPLOAD_COMMITTED_BYTES]: {
+        type: 'string',
+        pattern: String.raw`^\d+$`,
+        description:
+            'Total committed bytes across all parts, including parts received out of order.',
     },
     [UPLOAD_COMMITTED_OFFSET_HEADERS.UPLOAD_LENGTH]: {
         type: 'string',
@@ -26,11 +33,12 @@ export const UploadCommittedOffsetResponseHeadersSchema = {
     },
     'Cache-Control': {
         type: 'string',
-        description: 'Always no-store, because the committed offset changes as parts are uploaded',
+        description: 'Always no-store, because upload progress changes as parts are uploaded',
     },
 };
 
 export const HeadUploadCommittedOffsetResponseSchema = {
-    description: 'The committed offset and total length of the upload, without a response body.',
+    description:
+        'The resume offset, total committed bytes and upload length, without a response body.',
     headers: UploadCommittedOffsetResponseHeadersSchema,
 };

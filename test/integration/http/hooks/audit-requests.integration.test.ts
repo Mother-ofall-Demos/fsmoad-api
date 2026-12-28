@@ -85,12 +85,8 @@ describe('Request auditing through the global API lifecycle', () => {
         const log = logs.data[0]!;
         expect(log.action.value).toBe('Create a workspace');
         expect(log.details.actualEndpoint).toBe('/v1/workspaces');
-        expect(log.details.queryParams).toEqual({ access_token: '[REDACTED]' });
-        expect(log.details.body).toEqual({
-            title: 'Documents',
-            description: 'Files',
-            nested: [{ password: '[REDACTED]' }],
-        });
+        expect(log.details.queryParams).toBeNull();
+        expect(log.details.body).toBeNull();
     });
 
     test('records public, unmatched, unauthorized, forbidden and administrator requests once', async () => {
@@ -203,7 +199,7 @@ describe('Request auditing through the global API lifecycle', () => {
         );
         expect(logs.data).toHaveLength(1);
         expect(logs.data[0]!.method.value).toBe(method);
-        expect(logs.data[0]!.endpoint.value).toBe('/v1/not-a-route');
+        expect(logs.data[0]!.endpoint.value).toBe('*');
     });
 
     test('continues executing the operation when the audit insert fails', async () => {
@@ -224,6 +220,41 @@ describe('Request auditing through the global API lifecycle', () => {
         expect(response.statusCode).toBe(200);
         expect(await app.diContainer.cradle.workspacesRepository.listAll(owner.id)).toHaveLength(1);
         expect(await app.diContainer.cradle.requestLogModel.count()).toBe(0);
+    });
+
+    test('caps pending writes across both logs and drains them before closing the database', async () => {
+        // ARRANGE
+        const stalled = createBarrier();
+        const { requestLogModel, responseLogModel, dbInstance } = app.diContainer.cradle;
+        const close = vi.spyOn(dbInstance, 'close');
+        const requests = vi.spyOn(requestLogModel, 'create').mockImplementation(async () => {
+            await stalled.promise;
+            throw new Error('Unavailable');
+        });
+        const responses = vi.spyOn(responseLogModel, 'create').mockImplementation(async () => {
+            await stalled.promise;
+            throw new Error('Unavailable');
+        });
+        let closing: Promise<void> | undefined;
+        try {
+            // ACT
+            const probes = await Promise.all(
+                Array.from({ length: 20 }, () => app.inject('/health/live'))
+            );
+            closing = app.close();
+            await new Promise<void>((resolve) => setImmediate(resolve));
+
+            // ASSERT
+            expect(probes.every((response) => response.statusCode === 200)).toBe(true);
+            expect(requests.mock.calls.length + responses.mock.calls.length).toBe(32);
+            expect(app.auditStats.dropped).toBe(8);
+            expect(close).not.toHaveBeenCalled();
+        } finally {
+            stalled.release();
+            await closing;
+        }
+        expect(app.auditStats.failed).toBe(32);
+        expect(close).toHaveBeenCalledOnce();
     });
 
     test('bounds the audit wait across the full request lifecycle when persistence stalls', async () => {

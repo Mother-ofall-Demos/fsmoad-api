@@ -7,6 +7,7 @@ import {
     createUploadSessionRecord,
 } from '../../factories/upload-session.helper.ts';
 import { createMockFilesRepository } from '../../repositories/files.helper.ts';
+import { createMockUploadSessionFileChunksRepository } from '../../repositories/upload-session-file-chunks.helper.ts';
 import { createMockIdGenerator } from '../../services/id-generator.helper.ts';
 import { createMockLocalStorageEngineService } from '../../services/local-storage-engine.helper.ts';
 import { createMockUtcDateService } from '../../services/utc-date.helper.ts';
@@ -30,8 +31,9 @@ export function createCompleteUploadSessionFixture(
     const repositories = {
         ...transactionDependencies.repositories,
         filesRepository: createMockFilesRepository(),
+        uploadSessionFileChunksRepository: createMockUploadSessionFileChunksRepository(),
     };
-    const { uploadSessionsRepository, filesRepository } = repositories;
+    const { uploadSessionFileChunksRepository, filesRepository } = repositories;
     const events: string[] = [];
     const generator = new StorageGeneratorService();
     const storage = createMockLocalStorageEngineService();
@@ -42,7 +44,7 @@ export function createCompleteUploadSessionFixture(
         storageHandlerService: storage,
         utcDateService: createMockUtcDateService(() => now),
     });
-    uploadSessionsRepository.findByIdWithChunks.mockResolvedValue(upload);
+    uploadSessionFileChunksRepository.getPartRange.mockResolvedValue(upload.fileChunks);
     filesRepository.insert.mockImplementation(async (_scope, file) => {
         filesRepository.findByIdForApplication.mockResolvedValue(file);
         return file;

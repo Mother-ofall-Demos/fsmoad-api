@@ -16,6 +16,8 @@ describe('FileContentRequestHeadersSchema', () => {
     });
 
     test.each([
+        { value: 'bytes=0-1', initialByte: 0n, lastByte: 1n },
+        { value: 'Bytes=2-', initialByte: 2n, lastByte: undefined },
         { value: '0-0', initialByte: 0n, lastByte: 0n },
         { value: '1-1023', initialByte: 1n, lastByte: 1023n },
         { value: '0001-0010', initialByte: 1n, lastByte: 10n },
@@ -40,6 +42,17 @@ describe('FileContentRequestHeadersSchema', () => {
         });
     });
 
+    test.each([0n, 1n, 9_007_199_254_740_993n])('parses a suffix of %s bytes', (suffixLength) => {
+        // ARRANGE
+        const headers = { range: `bytes=-${suffixLength}` };
+
+        // ACT
+        const actual = FileContentRequestHeadersSchema.parse(headers);
+
+        // ASSERT
+        expect(actual.range).toEqual({ suffixLength });
+    });
+
     test('passes reversed bounds to the handler for semantic validation', () => {
         // ARRANGE
         // ACT
@@ -56,7 +69,9 @@ describe('FileContentRequestHeadersSchema', () => {
     test.each(
         [
             '',
-            'bytes=0-1',
+            'bytes=-',
+            'bytes=0-1,2-3',
+            'items=0-1',
             '0--',
             '-1',
             '-1-2',

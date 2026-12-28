@@ -1,5 +1,6 @@
 import type { Readable } from 'node:stream';
 
+import type { FileContentByteRange } from '../../../../domain/types/storage-engine/file-content-byte-range.types.ts';
 import {
     type FileContentHeadersDTO,
     type FileContentHeadersDTOInput,
@@ -13,6 +14,7 @@ export interface FileContentDTOInput extends FileContentHeadersDTOInput {
 export interface FileContentDTO {
     fileBuffer: Buffer | Readable;
     headers: FileContentHeadersDTO;
+    byteRange?: Required<FileContentByteRange> & { totalSize: bigint };
 }
 
 export function toFileContentDTO({ fileBuffer, ...headers }: FileContentDTOInput): FileContentDTO {

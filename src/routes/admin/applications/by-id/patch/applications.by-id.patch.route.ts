@@ -15,9 +15,6 @@ const updateApplicationByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify)
         method: 'PATCH',
         url: '/:applicationId',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Update an application by ID',
             description: 'Update an application by ID. Requires an administrator bearer token.',

@@ -175,7 +175,7 @@ describe('Response auditing through the global API lifecycle', () => {
             expect(log.message.value).toBe(message);
             expect(log.contentLength.value).toBe(BigInt(response.headers['content-length'] ?? 0));
             expect(log.contentType.value).toBe(response.headers['content-type'] ?? 'unknown');
-            if (statusCode === 404) expect(log.endpoint.value).toBe('/missing');
+            if (statusCode === 404) expect(log.endpoint.value).toBe('*');
         }
         expect(await app.diContainer.cradle.responseLogModel.count()).toBe(responses.length);
     });
@@ -211,7 +211,7 @@ describe('Response auditing through the global API lifecycle', () => {
             url: `/v1/files/${workspace.id.value}/${file.id.value}?offset=0`,
             headers,
         });
-        expect(download.statusCode).toBe(200);
+        expect(download.statusCode).toBe(206);
         expect(download.rawPayload).toEqual(content);
         const downloadLog = await readResponseLog(download.headers['x-request-id']);
         expect(downloadLog.workspaceId).toEqual(workspace.id);

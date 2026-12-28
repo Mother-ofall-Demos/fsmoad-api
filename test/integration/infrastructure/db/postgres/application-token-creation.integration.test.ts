@@ -34,7 +34,7 @@ describe('application token creation transactions', () => {
                 const parent = await applicationsRepository.findByIdForUpdate(application.id);
                 expect(parent).not.toBeNull();
                 parent!.updateStatus({ status: Status.from(status) }, transactionDependencies);
-                await applicationsRepository.update(parent!);
+                await applicationsRepository.updateStatus(parent!);
                 const [connection] = await dbInstance.query<{ pid: number }>(
                     'SELECT pg_backend_pid() AS pid',
                     {

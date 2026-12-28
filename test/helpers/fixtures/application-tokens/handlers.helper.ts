@@ -6,6 +6,7 @@ import { AdminActionRevokeTokenByIdForApplicationByIdHandler } from '../../../..
 import { AdminActionUpdateTokenByIdForApplicationByIdHandler } from '../../../../src/application/use-cases/application-tokens/admin-action-update-token-by-id-for-application-by-id/admin-action-update-token-by-id-for-application-by-id.handler.ts';
 import type { ApplicationToken } from '../../../../src/domain/entities/application/application-token.entity.ts';
 import { createPaginatedResult } from '../../../../src/domain/shared/pagination.ts';
+import { createMockDbTransaction } from '../../database/db-transaction.helper.ts';
 import { createMockApplicationTokensRepository } from '../../repositories/application-tokens.helper.ts';
 import { createMockUtcDateService } from '../../services/utc-date.helper.ts';
 import { createHandlerFixture } from '../../shared/handler-fixture.helper.ts';
@@ -55,28 +56,36 @@ const revokedAt = new Date('2026-11-14T10:00:00.000Z');
 
 export function createAdminActionRevokeTokenByIdForApplicationByIdFixture() {
     const lookup = createApplicationTokenLookupDependencies(applicationId);
-    const { token, applicationsRepository, applicationTokensRepository } = lookup;
-    applicationTokensRepository.update.mockImplementation(
+    const { token, applicationsRepository, applicationTokensRepository, application } = lookup;
+    applicationsRepository.findByIdForUpdate.mockResolvedValue(application);
+    applicationTokensRepository.revoke.mockImplementation(
         async (_applicationId, updated) => updated
     );
     const utcDateService = createMockUtcDateService(() => revokedAt);
     const dependencies = { applicationsRepository, applicationTokensRepository, utcDateService };
 
     return {
-        ...createHandlerFixture(AdminActionRevokeTokenByIdForApplicationByIdHandler, dependencies),
+        ...dependencies,
+        handler: new AdminActionRevokeTokenByIdForApplicationByIdHandler({
+            dbTransaction: createMockDbTransaction(dependencies, []),
+        }),
         token,
     };
 }
 
 export function createAdminActionUpdateTokenByIdForApplicationByIdFixture() {
     const dependencies = createApplicationTokenLookupDependencies(applicationId);
-    const { applicationTokensRepository } = dependencies;
-    applicationTokensRepository.update.mockImplementation(
+    const { applicationsRepository, applicationTokensRepository, application } = dependencies;
+    applicationsRepository.findByIdForUpdate.mockResolvedValue(application);
+    applicationTokensRepository.updateName.mockImplementation(
         async (_applicationId, updated) => updated
     );
 
     return {
-        ...createHandlerFixture(AdminActionUpdateTokenByIdForApplicationByIdHandler, dependencies),
+        ...dependencies,
+        handler: new AdminActionUpdateTokenByIdForApplicationByIdHandler({
+            dbTransaction: createMockDbTransaction(dependencies, []),
+        }),
     };
 }
 

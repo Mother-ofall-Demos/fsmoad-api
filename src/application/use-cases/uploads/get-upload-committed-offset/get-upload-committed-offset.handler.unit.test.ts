@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 
 import {
     createUploadSession,
-    createUploadSessionFileChunk,
     createUploadSessionRecord,
 } from '../../../../../test/helpers/factories/upload-session.helper.ts';
 import { createGetUploadCommittedOffsetFixture } from '../../../../../test/helpers/fixtures/uploads/handlers.helper.ts';
@@ -14,23 +13,16 @@ describe('GetUploadCommittedOffsetHandler', () => {
     const { applicationId, id: uploadId } = createUploadSessionRecord();
     const command = { applicationId, uploadId };
 
-    test('sums the committed offsets of the scoped session parts exactly', async () => {
+    test('returns the scoped resume offset and total progress as separate exact values', async () => {
         // ARRANGE
         const { handler, uploadSessionsRepository, uploadSessionFileChunksRepository } =
             createGetUploadCommittedOffsetFixture();
         const session = createUploadSession();
         uploadSessionsRepository.findById.mockResolvedValue(session);
-        uploadSessionFileChunksRepository.getUploadPartsWithOffsetContent.mockResolvedValue([
-            createUploadSessionFileChunk({
-                uploadId,
-                totalCommittedOffset: 9_007_199_254_740_993n,
-            }),
-            createUploadSessionFileChunk({
-                uploadId,
-                partSign: 2,
-                totalCommittedOffset: 1n,
-            }),
-        ]);
+        uploadSessionFileChunksRepository.getUploadProgress.mockResolvedValue({
+            resumeOffset: 9_007_199_254_740_993n,
+            committedBytes: 9_007_199_254_740_994n,
+        });
 
         // ACT
         const actual = handler.execute({
@@ -41,14 +33,15 @@ describe('GetUploadCommittedOffsetHandler', () => {
         // ASSERT
         await expect(actual).resolves.toEqual(
             success({
-                uploadOffset: 9_007_199_254_740_994n,
+                uploadOffset: 9_007_199_254_740_993n,
+                uploadCommittedBytes: 9_007_199_254_740_994n,
                 uploadLength: 9_007_199_254_740_995n,
             })
         );
 
-        expect(
-            uploadSessionFileChunksRepository.getUploadPartsWithOffsetContent
-        ).toHaveBeenCalledExactlyOnceWith(session.id);
+        expect(uploadSessionFileChunksRepository.getUploadProgress).toHaveBeenCalledExactlyOnceWith(
+            session.id
+        );
     });
 
     test('reports a zero offset when no part has committed bytes', async () => {
@@ -56,14 +49,21 @@ describe('GetUploadCommittedOffsetHandler', () => {
         const { handler, uploadSessionsRepository, uploadSessionFileChunksRepository } =
             createGetUploadCommittedOffsetFixture();
         uploadSessionsRepository.findById.mockResolvedValue(createUploadSession());
-        uploadSessionFileChunksRepository.getUploadPartsWithOffsetContent.mockResolvedValue([]);
+        uploadSessionFileChunksRepository.getUploadProgress.mockResolvedValue({
+            resumeOffset: 0n,
+            committedBytes: 0n,
+        });
 
         // ACT
         const actual = handler.execute(command);
 
         // ASSERT
         await expect(actual).resolves.toEqual(
-            success({ uploadOffset: 0n, uploadLength: 9_007_199_254_740_995n })
+            success({
+                uploadOffset: 0n,
+                uploadCommittedBytes: 0n,
+                uploadLength: 9_007_199_254_740_995n,
+            })
         );
     });
 
@@ -78,9 +78,7 @@ describe('GetUploadCommittedOffsetHandler', () => {
 
         // ASSERT
         await expect(actual).resolves.toEqual(failure(UPLOAD_SESSION_NOT_FOUND));
-        expect(
-            uploadSessionFileChunksRepository.getUploadPartsWithOffsetContent
-        ).not.toHaveBeenCalled();
+        expect(uploadSessionFileChunksRepository.getUploadProgress).not.toHaveBeenCalled();
     });
 
     test.each(['applicationId', 'uploadId'] as const)(
@@ -96,9 +94,7 @@ describe('GetUploadCommittedOffsetHandler', () => {
             // ASSERT
             await expect(actual).rejects.toBeInstanceOf(DomainError);
 
-            expect(
-                uploadSessionFileChunksRepository.getUploadPartsWithOffsetContent
-            ).not.toHaveBeenCalled();
+            expect(uploadSessionFileChunksRepository.getUploadProgress).not.toHaveBeenCalled();
         }
     );
 
@@ -121,7 +117,7 @@ describe('GetUploadCommittedOffsetHandler', () => {
             createGetUploadCommittedOffsetFixture();
         const error = new Error('Database unavailable');
         uploadSessionsRepository.findById.mockResolvedValue(createUploadSession());
-        uploadSessionFileChunksRepository.getUploadPartsWithOffsetContent.mockRejectedValue(error);
+        uploadSessionFileChunksRepository.getUploadProgress.mockRejectedValue(error);
 
         // ACT
         const actual = handler.execute(command);

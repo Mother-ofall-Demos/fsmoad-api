@@ -1,10 +1,12 @@
 import * as z from 'zod';
 
+import { MAX_PATH_PARAMETER_LENGTH } from '../../constants/api.constants.ts';
 import { IdSchema } from '../id.schema.ts';
 import { NameSchema } from '../name.schema.ts';
 import { SlugSchema } from '../slug.schema.ts';
 
 export const WorkspaceTitleSchema = z.string().min(1).max(255);
+export const WorkspaceSlugForWriteSchema = SlugSchema.max(MAX_PATH_PARAMETER_LENGTH);
 export const WorkspaceDescriptionSchema = z.string().min(1).max(1024);
 export const WorkspaceCreatedAtSchema = z.date();
 export const WorkspaceUpdatedAtSchema = z.date();

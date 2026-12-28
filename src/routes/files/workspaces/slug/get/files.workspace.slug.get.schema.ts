@@ -27,7 +27,7 @@ export const GetFileContentByWorkspaceSlugQueryParametersSchema = z
             .default(FILE_CONTENT_DISPOSITION_DEFAULT_VALUE),
         offset: z.coerce.bigint().optional().meta({
             description:
-                'The starting byte offset for the file content range. Only applicable for files that their size exceeds the maximum read range size.',
+                'Start an open-ended read of up to 5 MiB when no Range header is supplied.',
         }),
     })
     .meta({

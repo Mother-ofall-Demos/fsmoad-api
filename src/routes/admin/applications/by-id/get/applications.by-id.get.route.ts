@@ -14,9 +14,6 @@ const getApplicationByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =>
         method: 'GET',
         url: '/:applicationId',
         prefixTrailingSlash: 'no-slash',
-        config: {
-            rateLimit: false,
-        },
         schema: {
             action: 'Get an application by ID',
             description: 'Get an application by its ID. Requires an administrator bearer token.',

@@ -1,4 +1,10 @@
-import { Op, type Transaction, UniqueConstraintError, type WhereOptions } from 'sequelize';
+import {
+    Op,
+    QueryTypes,
+    type Transaction,
+    UniqueConstraintError,
+    type WhereOptions,
+} from 'sequelize';
 
 import type { UploadSession } from '../../../../domain/entities/upload-session/session.entity.ts';
 import { DomainError, EntityNotFoundError } from '../../../../domain/errors/domain.error.ts';
@@ -15,11 +21,14 @@ import type {
 } from '../../../../domain/schemas/pagination.schema.ts';
 import type { UploadSessionRecord } from '../../../../domain/schemas/upload-session/upload-session.schema.ts';
 import type { EntityMapper } from '../../../../domain/shared/entity.mapper.ts';
+import { UPLOAD_SESSION_CHUNK_STATUS } from '../../../../domain/types/upload-session/file-chunk-status.types.ts';
+import { UPLOAD_SESSION_STATUS } from '../../../../domain/types/upload-session/session-status.types.ts';
 import { UPLOAD_SESSION_CONSTRAINTS } from '../../constraints/upload-session.constraints.ts';
 import type { UploadSessionModel } from '../../models/upload-session.sequelize.ts';
 import type { DbTransactionContext } from '../../shared/db-transaction-context.ts';
 import { UPLOAD_SESSION_NAME_RESERVATION_WHERE } from '../../shared/file-name-reservation.ts';
 import { SequelizePagePaginationRepository } from '../../shared/sequelize-page-pagination.repository.ts';
+import { UPLOAD_SESSION_FILE_CHUNKS_TABLE, UPLOAD_SESSIONS_TABLE } from '../../tables.ts';
 
 type ApplicationId = UploadSession['applicationId'];
 
@@ -50,6 +59,8 @@ export class SequelizeUploadSessionsRepository
     >
     implements UploadSessionsRepositoryPort
 {
+    private readonly dbTransactionContext?: DbTransactionContext | null;
+
     constructor({
         uploadSessionModel,
         uploadSessionMapper,
@@ -63,6 +74,56 @@ export class SequelizeUploadSessionsRepository
             where: whereScope,
             assertEntity: assertUploadSessionScope,
         });
+        this.dbTransactionContext = dbTransactionContext;
+    }
+
+    async getAdmissionUsage(applicationId: ApplicationId) {
+        if (!this.dbTransactionContext?.active || !this.dbTransactionContext.storageLockAcquired) {
+            throw new Error(
+                'Upload admission requires an active transaction with the storage lock'
+            );
+        }
+        // The disk scan already counts committed parts. Reserve the remaining staging bytes
+        // and a full merge copy, including sessions whose publication is still in progress.
+        const [usage] = await this.model.sequelize!.query<{
+            outstandingSessions: string;
+            pendingBytes: string;
+        }>(
+            `SELECT COUNT(*) FILTER (WHERE s."applicationId" = :applicationId)::text AS "outstandingSessions",
+                    COALESCE(SUM(s."totalSizeBytes" + GREATEST(0, s."totalSizeBytes" - (
+                        SELECT COALESCE(SUM(c."totalCommittedOffset"), 0)
+                        FROM "${UPLOAD_SESSION_FILE_CHUNKS_TABLE}" c
+                        WHERE c."uploadId" = s.id AND c.status = :completed
+                    ))), 0)::text AS "pendingBytes"
+             FROM "${UPLOAD_SESSIONS_TABLE}" s
+             WHERE s.status IN (:outstanding)`,
+            {
+                replacements: {
+                    applicationId: applicationId.value,
+                    completed: UPLOAD_SESSION_CHUNK_STATUS.COMPLETED,
+                    outstanding: [
+                        UPLOAD_SESSION_STATUS.CREATED,
+                        UPLOAD_SESSION_STATUS.UPLOADING,
+                        UPLOAD_SESSION_STATUS.COMMITTING,
+                    ],
+                },
+                type: QueryTypes.SELECT,
+                transaction: this.transaction,
+            }
+        );
+        return {
+            outstandingSessions: BigInt(usage!.outstandingSessions),
+            pendingBytes: BigInt(usage!.pendingBytes),
+        };
+    }
+
+    async existsInWorkspace(scope: Required<UploadSessionScope>): Promise<boolean> {
+        const row = await this.model.findOne({
+            attributes: ['id'],
+            where: whereScope(scope),
+            transaction: this.transaction,
+        });
+        return row !== null;
     }
 
     async existsByName(

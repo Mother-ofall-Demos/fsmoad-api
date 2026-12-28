@@ -1,32 +1,38 @@
 import { FILE_CONTENT_ROUTES } from '../../../domain/constants/file.constants.ts';
 import type { File } from '../../../domain/entities/file/file.entity.ts';
-import { type FileDTOData, FileDTOSchema } from '../../../domain/schemas/file/file.schema.ts';
+import {
+    type FileDTOData,
+    FileDTOSchema,
+    FileNameForWriteSchema,
+    FileNamespaceForWriteSchema,
+} from '../../../domain/schemas/file/file.schema.ts';
+import { WorkspaceSlugForWriteSchema } from '../../../domain/schemas/workspace/workspace.schema.ts';
 import { toWorkspaceDTO } from '../workspace/workspace.dto.ts';
 
 export type FileDTO = FileDTOData;
 
 function toContentPaths(file: File, workspaceSlug: string | undefined) {
-    const namespace = file.namespace.value;
+    const hasFullPath =
+        file.isAvailable() &&
+        WorkspaceSlugForWriteSchema.safeParse(workspaceSlug).success &&
+        FileNameForWriteSchema.safeParse(file.name.value).success &&
+        FileNamespaceForWriteSchema.safeParse(file.namespace.value).success;
     const parameters: Record<string, string> = {
         ':workspaceSlug': workspaceSlug ?? '',
-        ':namespace': namespace,
+        ':namespace': file.namespace.value,
         ':fileName': file.name.value,
         ':extension': file.extension.value,
     };
     const renderPath = (template: string) =>
         template.replaceAll(/:\w+/g, (parameter) => encodeURIComponent(parameters[parameter]!));
 
-    // URL parsers normalize dot segments even when percent-encoded.
-    const hasNamespacePath = namespace !== '.' && namespace !== '..';
+    // A filename alone can identify several files in different namespaces.
     return Object.fromEntries(
-        Object.entries(FILE_CONTENT_ROUTES).map(([version, { prefix, full, workspace }]) => [
+        Object.entries(FILE_CONTENT_ROUTES).map(([version, { prefix, full }]) => [
             version,
             {
-                full:
-                    workspaceSlug !== undefined && hasNamespacePath
-                        ? renderPath(`${prefix}${full}`)
-                        : null,
-                workspace: workspaceSlug === undefined ? null : renderPath(`${prefix}${workspace}`),
+                full: hasFullPath ? renderPath(`${prefix}${full}`) : null,
+                workspace: null,
             },
         ])
     );

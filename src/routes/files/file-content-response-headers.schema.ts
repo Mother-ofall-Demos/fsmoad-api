@@ -8,7 +8,7 @@ export const FileContentResponseHeadersSchema = {
     [FILE_CONTENT_EMBEDDED_HEADERS.CONTENT_LENGTH]: {
         type: 'string',
         pattern: String.raw`^\d+$`,
-        description: 'Size of the file in bytes',
+        description: 'Size of the response content in bytes',
     },
     [FILE_CONTENT_EMBEDDED_HEADERS.CONTENT_DISPOSITION]: {
         type: 'string',

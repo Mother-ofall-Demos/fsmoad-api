@@ -14,6 +14,7 @@ function readContentLength(header: ReturnType<FastifyReply['getHeader']>): bigin
     if (typeof header === 'number') {
         return Number.isSafeInteger(header) && header >= 0 ? BigInt(header) : 0n;
     }
+    if (typeof header === 'string' && header.length > 38) return 0n;
     const parsed = NonnegativeIntegerStringSchema.safeParse(header);
     return parsed.success ? BigInt(parsed.data) : 0n;
 }
@@ -33,13 +34,16 @@ export async function auditResponses(request: FastifyRequest, reply: FastifyRepl
         return;
     }
 
+    await request.server.trackAuditWrite(() => writeResponseAudit(request, reply));
+}
+
+async function writeResponseAudit(request: FastifyRequest, reply: FastifyReply) {
     try {
         const { statusCode } = reply;
         const { requestId, applicationId, method, endpoint } = resolveAuditContext({
             requestId: request.id,
             applicationId: request[APPLICATION_ID_REQUEST_PROPERTY],
             method: request.method,
-            url: request.url,
             is404: request.is404,
             routePattern: request.routeOptions.url,
         });
@@ -65,11 +69,14 @@ export async function auditResponses(request: FastifyRequest, reply: FastifyRepl
                 statusCode,
                 responseTime: reply.elapsedTime,
                 contentLength: readContentLength(reply.getHeader('content-length')),
-                contentType: (typeof contentType === 'string' && contentType.trim()) || 'unknown',
+                contentType:
+                    (typeof contentType === 'string' && contentType.slice(0, 128).trim()) ||
+                    'unknown',
                 message: STATUS_CODES[statusCode] ?? `HTTP ${statusCode}`,
             })
         );
     } catch (error) {
+        request.server.auditStats.failed++;
         request.log.warn(
             { err: error, method: request.method, routePattern: request.routeOptions.url },
             'Response audit log write failed'

@@ -10,7 +10,6 @@ const getLiveHealthRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         url: '/live',
         config: {
             waitForAudit: false,
-            rateLimit: false,
             pressureHandler: () => {
                 // Allow the liveness response while the process is overloaded.
             },

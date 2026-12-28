@@ -3,6 +3,7 @@ import type { Cradle } from '@fastify/awilix';
 import type { AuthenticateApplicationTokenService } from '../../../application/services/authenticate-application-token/authenticate-application-token.service.ts';
 import type { LiveHealthService } from '../../../application/services/health/live-health.service.ts';
 import type { ReadyHealthService } from '../../../application/services/health/ready-health.service.ts';
+import type { UploadCreationLimiter } from '../../../application/services/uploads/upload-creation-limiter.ts';
 import type { ApplicationTokenPort } from '../../../domain/ports/application-token.port.ts';
 import type { SemaphorePort } from '../../../domain/ports/concurrency/semaphore.port.ts';
 import type { DbTransactionPort } from '../../../domain/ports/db-transaction.port.ts';
@@ -23,6 +24,7 @@ import type { UtcDatePort } from '../../../domain/ports/utc-date.port.ts';
 export interface ServicesCradle {
     /** Concurrency-related services */
     semaphore: SemaphorePort;
+    uploadCreationLimiter: UploadCreationLimiter;
 
     idGenerator: IdGeneratorPort;
     nameGenerator: NameGeneratorPort;

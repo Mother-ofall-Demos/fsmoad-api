@@ -10,7 +10,6 @@ const getAllWorkspacesRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         method: 'GET',
         url: '/',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get all workspaces for the authenticated application',
             description: 'Get all workspaces for the authenticated application',

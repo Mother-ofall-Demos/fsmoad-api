@@ -29,7 +29,8 @@ describe('AdminActionGetAllTokensHandler', () => {
         });
 
         expect(applicationTokensRepository.insert).not.toHaveBeenCalled();
-        expect(applicationTokensRepository.update).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.updateName).not.toHaveBeenCalled();
+        expect(applicationTokensRepository.revoke).not.toHaveBeenCalled();
         expect(applicationTokensRepository.delete).not.toHaveBeenCalled();
     });
 

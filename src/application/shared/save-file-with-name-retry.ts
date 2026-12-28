@@ -1,6 +1,7 @@
 import { FileNameAlreadyExistsError } from '../../domain/errors/file.errors.ts';
 import type { DigitsGeneratorPort } from '../../domain/ports/digits-generator.port.ts';
 import type { UtcDatePort } from '../../domain/ports/utc-date.port.ts';
+import { fitPathParameter } from '../../domain/shared/fit-path-parameter.ts';
 import { failure, type Result, success } from '../../domain/shared/result.shared.ts';
 import { Name } from '../../domain/value-objects/file/name.vo.ts';
 import { FILE_NAME_ALREADY_EXISTS } from '../responses/files.responses.ts';
@@ -37,7 +38,8 @@ export async function saveFileWithNameRetry<TFile extends FileWithName>(
             }
 
             attempts += 1;
-            const name = Name.from(`${baseName}-${digitsGenerator.generate(SUFFIX_DIGITS_COUNT)}`);
+            const suffix = `-${digitsGenerator.generate(SUFFIX_DIGITS_COUNT)}`;
+            const name = Name.forWrite(fitPathParameter(baseName, suffix));
             file.updateDetails({ name }, { utcDateService });
         }
     }

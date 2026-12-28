@@ -13,6 +13,7 @@ import type { Namespace } from '../../value-objects/file/namespace.vo.ts';
 import { SearchTerm } from '../../value-objects/file/search-term.vo.ts';
 import type { Id as FileChunkId } from '../../value-objects/upload-session/chunk-id.vo.ts';
 import { FilePublicationMetadata } from '../../value-objects/upload-session/file-publication-metadata.vo.ts';
+import { PartsOnDemand } from '../../value-objects/upload-session/parts-on-demand.vo.ts';
 import { Id } from '../../value-objects/upload-session/session-id.vo.ts';
 import { UploadSessionStatus } from '../../value-objects/upload-session/session-status.vo.ts';
 import type { TotalSizeBytes } from '../../value-objects/upload-session/total-size-bytes.vo.ts';
@@ -32,6 +33,7 @@ export class UploadSession implements Entity {
     private readonly _mimeType: MimeType;
     private readonly _extension: Extension;
     private readonly _totalSizeBytes: TotalSizeBytes;
+    private readonly _partsOnDemand: PartsOnDemand;
     private readonly _metadata: Metadata;
     private _status: UploadSessionStatus;
     private _lastChunkUploadedId: FileChunkId | null;
@@ -56,6 +58,7 @@ export class UploadSession implements Entity {
         mimeType: MimeType;
         extension: Extension;
         totalSizeBytes: TotalSizeBytes;
+        partsOnDemand?: PartsOnDemand;
         metadata: Metadata;
         status: UploadSessionStatus;
         lastChunkUploadedId: FileChunkId | null;
@@ -77,6 +80,7 @@ export class UploadSession implements Entity {
         this._mimeType = properties.mimeType;
         this._extension = properties.extension;
         this._totalSizeBytes = properties.totalSizeBytes;
+        this._partsOnDemand = properties.partsOnDemand ?? PartsOnDemand.from(false);
         this._metadata = properties.metadata;
         this._status = properties.status;
         this._lastChunkUploadedId = properties.lastChunkUploadedId;
@@ -99,6 +103,7 @@ export class UploadSession implements Entity {
             mimeType: MimeType;
             extension: Extension;
             totalSizeBytes: TotalSizeBytes;
+            partsOnDemand?: PartsOnDemand;
             metadata: Metadata;
             lastChunkUploadedId?: FileChunkId | null;
             fileChunks: UpdateSessionFileChunk[];
@@ -138,6 +143,7 @@ export class UploadSession implements Entity {
         mimeType: MimeType;
         extension: Extension;
         totalSizeBytes: TotalSizeBytes;
+        partsOnDemand?: PartsOnDemand;
         metadata: Metadata;
         status: UploadSessionStatus;
         lastChunkUploadedId: FileChunkId | null;
@@ -187,6 +193,10 @@ export class UploadSession implements Entity {
 
     get totalSizeBytes(): TotalSizeBytes {
         return this._totalSizeBytes;
+    }
+
+    get partsOnDemand(): PartsOnDemand {
+        return this._partsOnDemand;
     }
 
     get metadata(): Metadata {

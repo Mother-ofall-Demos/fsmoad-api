@@ -29,6 +29,13 @@ export interface UploadSessionsRepositoryPort extends PagePaginationRepositoryPo
     [],
     UploadSessionScope
 > {
+    /** Read under the storage lock. Count this tenant's open sessions and all tenants' pending bytes. */
+    getAdmissionUsage(applicationId: UploadSession['applicationId']): Promise<{
+        outstandingSessions: bigint;
+        pendingBytes: bigint;
+    }>;
+    /** Includes every status because the workspace foreign key retains upload history. */
+    existsInWorkspace(scope: Required<UploadSessionScope>): Promise<boolean>;
     /** Checks names reserved by created, uploading, committing, or completed sessions. */
     existsByName(
         scope: UploadSessionScope,

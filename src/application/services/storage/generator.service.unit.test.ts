@@ -57,6 +57,7 @@ describe('StorageGeneratorService', () => {
         { partRow: 42, expected: 'upload-0000000042.part' },
         { partRow: 999_999_999, expected: 'upload-0999999999.part' },
         { partRow: 1_000_000_000, expected: 'upload-1000000000.part' },
+        { partRow: 10_000_000_000, expected: 'upload-10000000000.part' },
     ])('formats stage part $partRow as $expected', ({ partRow, expected }) => {
         // ARRANGE
         // ACT

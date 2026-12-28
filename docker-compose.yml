@@ -15,7 +15,7 @@ services:
       STORAGE_PATH: /fsmoad-api/srv/file-storage
       LOG_DIRECTORY: /fsmoad-api/logs
     ports:
-      - '${SERVER_PORT:-8080}:8080'
+      - '127.0.0.1:${SERVER_PORT:-8080}:8080'
     volumes:
       - file_api_storage:/fsmoad-api/srv/file-storage
       - file_api_logs:/fsmoad-api/logs
@@ -33,7 +33,7 @@ services:
       TZ: UTC
     ports:
       # Reuse the host connection setting while PostgreSQL listens on its standard container port.
-      - '${POSTGRES_PORT:-5432}:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     env_file:
       - ./.env
 

@@ -48,8 +48,8 @@ export class UpdateFileByIdHandler implements UpdateFileByIdUseCase {
         const fileId = FileId.from(command.fileId);
         const { name, namespace, metadata } = command;
         const details = {
-            name: name === undefined ? undefined : Name.from(name),
-            namespace: namespace === undefined ? undefined : Namespace.from(namespace),
+            name: name === undefined ? undefined : Name.forWrite(name),
+            namespace: namespace === undefined ? undefined : Namespace.forWrite(namespace),
             metadata: metadata === undefined ? undefined : Metadata.from(JSON.stringify(metadata)),
         };
 

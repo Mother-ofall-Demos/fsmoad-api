@@ -14,7 +14,6 @@ const getApplicationQuotaStorageByIdRoute: FastifyPluginAsyncZodOpenApi = async 
         method: 'GET',
         url: '/:applicationId/storage/quota',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get assigned storage quota for an application by ID',
             description:

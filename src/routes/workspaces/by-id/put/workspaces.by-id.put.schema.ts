@@ -2,10 +2,10 @@ import * as z from 'zod';
 
 import { IdSchema } from '../../../../domain/schemas/id.schema.ts';
 import { NameSchema } from '../../../../domain/schemas/name.schema.ts';
-import { SlugSchema } from '../../../../domain/schemas/slug.schema.ts';
 import {
     WorkspaceDescriptionSchema,
     WorkspaceDTOSchema,
+    WorkspaceSlugForWriteSchema,
     WorkspaceTitleSchema,
 } from '../../../../domain/schemas/workspace/workspace.schema.ts';
 
@@ -18,7 +18,7 @@ export const UpdateWorkspaceByIdRequestBodySchema = z
         title: WorkspaceTitleSchema,
         description: WorkspaceDescriptionSchema,
         name: NameSchema,
-        slug: SlugSchema,
+        slug: WorkspaceSlugForWriteSchema,
     })
     .meta({
         id: 'UpdateWorkspaceByIdRequestBodySchema',

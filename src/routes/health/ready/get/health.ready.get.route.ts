@@ -10,7 +10,6 @@ const getReadyHealthRoute: FastifyPluginAsyncZodOpenApi = async (fastify) => {
         url: '/ready',
         config: {
             waitForAudit: false,
-            rateLimit: false,
             pressureHandler: () => {
                 // The handler reports overload using the documented component health response.
             },

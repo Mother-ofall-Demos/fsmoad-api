@@ -64,7 +64,7 @@ describe('toFileDTO', () => {
         expect(actual).toEqual({
             v1: {
                 full: '/v1/files/my-workspace/reports%2FQ1%20%3F%23%25/example-file.pdf',
-                workspace: '/v1/files/my-workspace/example-file.pdf',
+                workspace: null,
             },
         });
     });
@@ -78,8 +78,26 @@ describe('toFileDTO', () => {
 
         // ASSERT
         expect(actual).toEqual({
-            v1: { full: null, workspace: '/v1/files/my-workspace/example-file.pdf' },
+            v1: { full: null, workspace: null },
         });
+    });
+
+    test.each([
+        { name: 'a'.repeat(301) },
+        { namespace: '界'.repeat(34) },
+        { namespace: '\uD800' },
+        { workspace: createWorkspace({ slug: 'x'.repeat(301) }) },
+        { status: 'pending' as const },
+    ])('omits unusable paths without rejecting the stored file %o', (overrides) => {
+        // ARRANGE
+        const file = createFile({ workspace: createWorkspace(), ...overrides });
+
+        // ACT
+        const actual = toFileDTO(file);
+
+        // ASSERT
+        expect(actual.id).toBe(file.id.value);
+        expect(actual.contentPaths).toEqual({ v1: { full: null, workspace: null } });
     });
 
     test('validates version keys and a single URL for each route', () => {

@@ -1,18 +1,19 @@
-import { MAXIMUM_FILE_CHUNK_SIZE_BYTES } from '../../../../domain/constants/upload-session.constants.ts';
-import { UpdateSessionFileChunk } from '../../../../domain/entities/upload-session/file-chunk.entity.ts';
+import { MAXIMUM_OUTSTANDING_UPLOADS } from '../../../../domain/constants/upload-session.constants.ts';
 import { UploadSession } from '../../../../domain/entities/upload-session/session.entity.ts';
 import type { ApplicationsRepositoryPort } from '../../../../domain/ports/applications-repository.port.ts';
 import type { DbTransactionPort } from '../../../../domain/ports/db-transaction.port.ts';
 import type { DigitsGeneratorPort } from '../../../../domain/ports/digits-generator.port.ts';
 import type { IdGeneratorPort } from '../../../../domain/ports/id-generator.port.ts';
 import type { StorageGeneratorPort } from '../../../../domain/ports/storage/generator.port.ts';
+import type { StorageLockPort } from '../../../../domain/ports/storage-lock.port.ts';
 import type { SystemQuotaPort } from '../../../../domain/ports/system-quota.port.ts';
 import type { UploadSessionFileChunksRepositoryPort } from '../../../../domain/ports/upload-session-file-chunks-repository.port.ts';
 import type { UploadSessionsRepositoryPort } from '../../../../domain/ports/upload-sessions-repository.port.ts';
 import type { UtcDatePort } from '../../../../domain/ports/utc-date.port.ts';
 import type { WorkspacesRepositoryPort } from '../../../../domain/ports/workspaces-repository.port.ts';
-import { splitByteRanges } from '../../../../domain/shared/byte-ranges.ts';
+import { MAX_PAGE_LIMIT } from '../../../../domain/schemas/pagination.schema.ts';
 import { failure, success } from '../../../../domain/shared/result.shared.ts';
+import { APPLICATION_STATUS } from '../../../../domain/types/application/status.type.ts';
 import { Id as ApplicationId } from '../../../../domain/value-objects/application/id.vo.ts';
 import { ReservedBytes } from '../../../../domain/value-objects/application/reserved-bytes.vo.ts';
 import { Extension } from '../../../../domain/value-objects/file/extension.vo.ts';
@@ -20,13 +21,11 @@ import { Metadata } from '../../../../domain/value-objects/file/metadata.vo.ts';
 import { MimeType } from '../../../../domain/value-objects/file/mime-type.vo.ts';
 import { Name } from '../../../../domain/value-objects/file/name.vo.ts';
 import { Namespace } from '../../../../domain/value-objects/file/namespace.vo.ts';
-import { ChunkObjectId } from '../../../../domain/value-objects/upload-session/chunk-object-id.vo.ts';
-import { InitialByte } from '../../../../domain/value-objects/upload-session/initial-byte.vo.ts';
-import { LastByte } from '../../../../domain/value-objects/upload-session/last-byte.vo.ts';
-import { PartSign } from '../../../../domain/value-objects/upload-session/part-sign.vo.ts';
+import { PartsOnDemand } from '../../../../domain/value-objects/upload-session/parts-on-demand.vo.ts';
 import { TotalSizeBytes } from '../../../../domain/value-objects/upload-session/total-size-bytes.vo.ts';
 import { Id as WorkspaceId } from '../../../../domain/value-objects/workspace/id.vo.ts';
 import { toUploadSessionDTO } from '../../../dtos/upload-session/upload-session.dto.ts';
+import type { UploadCreationLimiter } from '../../../services/uploads/upload-creation-limiter.ts';
 import {
     assertFileNameAvailable,
     type FileNameRepositories,
@@ -34,18 +33,23 @@ import {
 import { hasApplicationCapacity } from '../../../shared/has-application-capacity.ts';
 import { resolveFileType } from '../../../shared/resolve-file-type.ts';
 import { saveFileWithNameRetry } from '../../../shared/save-file-with-name-retry.ts';
+import { plannedPartPage, uploadPartCount } from '../../../shared/upload-part-plan.ts';
 import type { CreateUploadSessionCommand } from './create-upload-session.command.ts';
 import type { CreateUploadSessionResult } from './create-upload-session.result.ts';
 import {
     APPLICATION_NOT_FOUND,
     NOT_MUCH_QUOTA_TO_BE_RESERVED,
+    TOO_MANY_OUTSTANDING_UPLOADS,
     UNSUPPORTED_FILE_TYPE,
+    UPLOAD_CREATION_BUSY,
     WORKSPACE_NOT_FOUND,
 } from './create-upload-session.result.ts';
 import type { CreateUploadSessionUseCase } from './create-upload-session.usecase.ts';
 
 interface CreateUploadSessionTransactionDependencies extends FileNameRepositories {
     applicationsRepository: ApplicationsRepositoryPort;
+    storageLock: StorageLockPort;
+    systemQuotaService: SystemQuotaPort;
     uploadSessionsRepository: UploadSessionsRepositoryPort;
     uploadSessionFileChunksRepository: UploadSessionFileChunksRepositoryPort;
 }
@@ -56,7 +60,7 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
     private readonly digitsGenerator: DigitsGeneratorPort;
     private readonly idGenerator: IdGeneratorPort;
     private readonly storageGeneratorService: StorageGeneratorPort;
-    private readonly systemQuotaService: SystemQuotaPort;
+    private readonly uploadCreationLimiter: UploadCreationLimiter;
     private readonly utcDateService: UtcDatePort;
     private readonly workspacesRepository: WorkspacesRepositoryPort;
 
@@ -67,7 +71,7 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
         idGenerator,
         storageGeneratorService,
         utcDateService,
-        systemQuotaService,
+        uploadCreationLimiter,
         workspacesRepository,
     }: {
         applicationsRepository: ApplicationsRepositoryPort;
@@ -76,7 +80,7 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
         idGenerator: IdGeneratorPort;
         storageGeneratorService: StorageGeneratorPort;
         utcDateService: UtcDatePort;
-        systemQuotaService: SystemQuotaPort;
+        uploadCreationLimiter: UploadCreationLimiter;
         workspacesRepository: WorkspacesRepositoryPort;
     }) {
         this.applicationsRepository = applicationsRepository;
@@ -84,25 +88,37 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
         this.digitsGenerator = digitsGenerator;
         this.idGenerator = idGenerator;
         this.storageGeneratorService = storageGeneratorService;
-        this.systemQuotaService = systemQuotaService;
+        this.uploadCreationLimiter = uploadCreationLimiter;
         this.utcDateService = utcDateService;
         this.workspacesRepository = workspacesRepository;
     }
 
     async execute(command: CreateUploadSessionCommand): Promise<CreateUploadSessionResult> {
-        // validate that the file type is supported by the system
+        const applicationId = ApplicationId.from(command.applicationId);
+        if (!this.uploadCreationLimiter.tryAcquire(applicationId.value)) {
+            return failure(UPLOAD_CREATION_BUSY);
+        }
+        try {
+            return await this.create(command, applicationId);
+        } finally {
+            this.uploadCreationLimiter.release(applicationId.value);
+        }
+    }
+
+    private async create(
+        command: CreateUploadSessionCommand,
+        applicationId: ApplicationId
+    ): Promise<CreateUploadSessionResult> {
         const fileType = await resolveFileType(undefined, command.mimeType);
         if (!fileType) {
             return failure(UNSUPPORTED_FILE_TYPE);
         }
 
-        // initialize some data here
-        const applicationId = ApplicationId.from(command.applicationId);
         const workspaceId = WorkspaceId.from(command.workspaceId);
 
         // fetch application and workspace to ensure they exist
         const application = await this.applicationsRepository.findById(applicationId);
-        if (!application) {
+        if (application?.status.value !== APPLICATION_STATUS.ACTIVE) {
             return failure(APPLICATION_NOT_FOUND);
         }
 
@@ -111,25 +127,23 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
             return failure(WORKSPACE_NOT_FOUND);
         }
 
-        // check the capacity of the application and system quota here
-        if (!(
-            hasApplicationCapacity(application, command.totalSizeBytes) &&
-            (await this.systemQuotaService.isAvailable(command.totalSizeBytes))
-        )) {
+        if (!hasApplicationCapacity(application, command.totalSizeBytes)) {
             return failure(NOT_MUCH_QUOTA_TO_BE_RESERVED);
         }
 
-        // create the upload session entity here
         const uploadSession = UploadSession.create(
             {
                 applicationId,
                 workspaceId,
-                name: Name.from(command.name),
-                namespace: Namespace.from(command.namespace),
+                name: Name.forWrite(command.name),
+                namespace: Namespace.forWrite(command.namespace),
                 mimeType: MimeType.from(fileType.mimeType),
                 extension: Extension.from(fileType.extension),
                 totalSizeBytes: TotalSizeBytes.from(command.totalSizeBytes),
                 metadata: Metadata.from(JSON.stringify(command.metadata)),
+                partsOnDemand: PartsOnDemand.from(
+                    uploadPartCount(command.totalSizeBytes) > MAX_PAGE_LIMIT
+                ),
                 fileChunks: [],
             },
             {
@@ -138,38 +152,6 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
             }
         );
 
-        // split the chunks here
-        const fileChunksRanges = splitByteRanges(
-            uploadSession.totalSizeBytes.value,
-            BigInt(MAXIMUM_FILE_CHUNK_SIZE_BYTES)
-        );
-
-        // create file chunks based on the calculated ranges
-        const fileChunks = fileChunksRanges.map((range, index) =>
-            UpdateSessionFileChunk.create(
-                {
-                    uploadId: uploadSession.id,
-                    partSign: PartSign.from(index + 1),
-                    initialByte: InitialByte.from(range.start),
-                    lastByte: LastByte.from(range.end),
-                    objectId: ChunkObjectId.from(
-                        this.storageGeneratorService.generateFileStagePartObjectId(
-                            uploadSession.id.value,
-                            this.storageGeneratorService.generateFileStagePartName(index + 1)
-                        )
-                    ),
-                },
-                {
-                    idGenerator: this.idGenerator,
-                    utcDateService: this.utcDateService,
-                }
-            )
-        );
-
-        // assign the file chunks to the upload session
-        uploadSession.assignFileChunks(fileChunks);
-
-        // persist the upload and return the result here
         return this.persistUpload(uploadSession, command.autoConfigName);
     }
 
@@ -179,14 +161,26 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
     ): Promise<CreateUploadSessionResult> {
         return this.dbTransaction.execute(
             async (transaction): Promise<CreateUploadSessionResult> => {
-                // Read fresh accounting under the row lock before reserving space.
+                await transaction.storageLock.acquire();
+                // Recheck eligibility and accounting under the row lock before reserving space.
                 const application = await transaction.applicationsRepository.findByIdForUpdate(
                     upload.applicationId
                 );
-                if (!application) {
+                if (application?.status.value !== APPLICATION_STATUS.ACTIVE) {
                     return failure(APPLICATION_NOT_FOUND);
                 }
                 if (!hasApplicationCapacity(application, upload.totalSizeBytes.value)) {
+                    return failure(NOT_MUCH_QUOTA_TO_BE_RESERVED);
+                }
+
+                const usage = await transaction.uploadSessionsRepository.getAdmissionUsage(
+                    upload.applicationId
+                );
+                if (usage.outstandingSessions >= MAXIMUM_OUTSTANDING_UPLOADS) {
+                    return failure(TOO_MANY_OUTSTANDING_UPLOADS);
+                }
+                const requiredBytes = usage.pendingBytes + 2n * upload.totalSizeBytes.value;
+                if (!(await transaction.systemQuotaService.isAvailable(requiredBytes))) {
                     return failure(NOT_MUCH_QUOTA_TO_BE_RESERVED);
                 }
 
@@ -209,7 +203,10 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
                     return persisted;
                 }
 
-                await transaction.uploadSessionFileChunksRepository.insertMany(upload.fileChunks);
+                const parts = plannedPartPage(upload, 1, this.storageGeneratorService, []);
+                if (parts.data.length > 0) {
+                    await transaction.uploadSessionFileChunksRepository.insertMany(parts.data);
+                }
 
                 await transaction.applicationsRepository.updateReservedBytes(
                     upload.applicationId,
@@ -218,7 +215,7 @@ export class CreateUploadSessionHandler implements CreateUploadSessionUseCase {
                     )
                 );
 
-                return success(toUploadSessionDTO(upload));
+                return success(toUploadSessionDTO(upload, parts));
             }
         );
     }

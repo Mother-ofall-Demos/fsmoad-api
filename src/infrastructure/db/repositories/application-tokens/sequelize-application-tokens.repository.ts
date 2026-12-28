@@ -139,37 +139,57 @@ export class SequelizeApplicationTokensRepository
         }
     }
 
-    public override async update(
+    // Keep the generic repository entry point limited to a name change.
+    public override update(
+        applicationId: ApplicationId,
+        token: ApplicationToken
+    ): Promise<ApplicationToken> {
+        return this.updateName(applicationId, token);
+    }
+
+    public async updateName(
         applicationId: ApplicationId,
         token: ApplicationToken
     ): Promise<ApplicationToken> {
         assertTokenScope(applicationId, token);
-        const record = this.mapper.toPersistence(token);
-        try {
-            const [, rows] = await this.model.update(
-                {
-                    name: record.name,
-                    expiresAt: record.expiresAt,
-                    revokedAt: record.revokedAt,
-                    lastUsedAt: record.lastUsedAt,
-                },
-                {
-                    where: { id: record.id, applicationId: applicationId.value },
-                    transaction: this.transaction,
-                    silent: true,
-                    returning: true,
-                }
-            );
-            const row = rows[0];
-            if (!row) throw new EntityNotFoundError('ApplicationToken', record.id);
-            await row.reload({
-                include: [{ association: 'application', required: true }],
+        const [count] = await this.model.update(
+            { name: token.name.value },
+            {
+                where: { id: token.id.value, applicationId: applicationId.value },
                 transaction: this.transaction,
-            });
-            return this.mapper.toDomain(row.get({ plain: true }));
-        } catch (error) {
-            throw this.mapTokenWriteError(error, applicationId);
-        }
+                silent: true,
+            }
+        );
+        if (count === 0) throw new EntityNotFoundError('ApplicationToken', token.id.value);
+        return this.readUpdatedToken(applicationId, token.id);
+    }
+
+    public async revoke(
+        applicationId: ApplicationId,
+        token: ApplicationToken
+    ): Promise<ApplicationToken> {
+        assertTokenScope(applicationId, token);
+        if (!token.revokedAt) throw new DomainError('Revocation requires a timestamp');
+
+        // PostgreSQL rechecks the predicate after waiting for a competing writer.
+        await this.model.update(
+            { revokedAt: token.revokedAt },
+            {
+                where: { id: token.id.value, applicationId: applicationId.value, revokedAt: null },
+                transaction: this.transaction,
+                silent: true,
+            }
+        );
+        return this.readUpdatedToken(applicationId, token.id);
+    }
+
+    private async readUpdatedToken(
+        applicationId: ApplicationId,
+        id: ApplicationToken['id']
+    ): Promise<ApplicationToken> {
+        const stored = await this.findById(applicationId, id);
+        if (!stored) throw new EntityNotFoundError('ApplicationToken', id.value);
+        return stored;
     }
 
     public override async delete(

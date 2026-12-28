@@ -80,7 +80,8 @@ export class AdminActionChangeApplicationQuotaByIdHandler implements AdminAction
                 application.changeQuota({ quotaBytes: requestedQuota }, { utcDateService });
 
                 try {
-                    const updatedApplication = await applicationsRepository.update(application);
+                    const updatedApplication =
+                        await applicationsRepository.updateQuota(application);
                     return success(toApplicationDTO(updatedApplication));
                 } catch (error) {
                     if (error instanceof EntityNotFoundError) {

@@ -37,18 +37,12 @@ export class GetUploadCommittedOffsetHandler implements GetUploadCommittedOffset
             return failure(UPLOAD_SESSION_NOT_FOUND);
         }
 
-        const committedFileChunks =
-            await this.uploadSessionFileChunksRepository.getUploadPartsWithOffsetContent(
-                uploadSessionId
-            );
-
-        const committedOffset = committedFileChunks.reduce(
-            (offset, chunk) => offset + BigInt(chunk.totalCommittedOffset.value),
-            0n
-        );
+        const { resumeOffset, committedBytes } =
+            await this.uploadSessionFileChunksRepository.getUploadProgress(uploadSessionId);
 
         return success({
-            uploadOffset: committedOffset,
+            uploadOffset: resumeOffset,
+            uploadCommittedBytes: committedBytes,
             uploadLength: uploadSession.totalSizeBytes.value,
         });
     }

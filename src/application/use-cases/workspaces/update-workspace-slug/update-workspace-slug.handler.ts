@@ -4,6 +4,7 @@ import type { ApplicationsRepositoryPort } from '../../../../domain/ports/applic
 import type { DigitsGeneratorPort } from '../../../../domain/ports/digits-generator.port.ts';
 import type { UtcDatePort } from '../../../../domain/ports/utc-date.port.ts';
 import type { WorkspacesRepositoryPort } from '../../../../domain/ports/workspaces-repository.port.ts';
+import { fitPathParameter } from '../../../../domain/shared/fit-path-parameter.ts';
 import { failure, success } from '../../../../domain/shared/result.shared.ts';
 import { Id as ApplicationId } from '../../../../domain/value-objects/application/id.vo.ts';
 import { Id as WorkspaceId } from '../../../../domain/value-objects/workspace/id.vo.ts';
@@ -59,7 +60,7 @@ export class UpdateWorkspaceSlugHandler implements UpdateWorkspaceSlugUseCase {
             return failure(WORKSPACE_NOT_FOUND);
         }
 
-        const baseSlug = Slug.from(command.slug);
+        const baseSlug = Slug.forWrite(command.slug);
         let slug = baseSlug;
         let attempts = 0;
 
@@ -81,8 +82,11 @@ export class UpdateWorkspaceSlugHandler implements UpdateWorkspaceSlugUseCase {
                 }
 
                 attempts += 1;
-                slug = Slug.from(
-                    `${baseSlug.value}-${this.digitsGenerator.generate(SUFFIX_DIGITS_COUNT)}`
+                slug = Slug.forWrite(
+                    fitPathParameter(
+                        baseSlug.value,
+                        `-${this.digitsGenerator.generate(SUFFIX_DIGITS_COUNT)}`
+                    )
                 );
             }
         }

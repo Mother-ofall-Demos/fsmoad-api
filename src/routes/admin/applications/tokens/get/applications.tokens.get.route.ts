@@ -13,7 +13,6 @@ const getAllApplicationTokensRoute: FastifyPluginAsyncZodOpenApi = async (fastif
         method: 'GET',
         url: '/tokens',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Get all application tokens',
             description:

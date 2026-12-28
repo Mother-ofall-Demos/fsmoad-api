@@ -16,10 +16,10 @@ const deleteWorkspaceByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
         method: 'DELETE',
         url: '/:workspaceId',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Delete a workspace',
-            description: 'Delete a workspace for the authenticated application',
+            description:
+                'Delete a workspace for the authenticated application. Any upload session referencing the workspace, including completed or aborted sessions, blocks deletion with HTTP 409.',
             tags: [OPENAPI_TAGS.WORKSPACES],
             params: DeleteWorkspaceByIdPathParametersSchema,
             body: DeleteWorkspaceByIdBodyRequestSchema,
@@ -64,6 +64,10 @@ const deleteWorkspaceByIdRoute: FastifyPluginAsyncZodOpenApi = async (fastify) =
                     workspace_not_found: {
                         body: { error: true, message: 'Workspace not found' },
                         statusCode: 404,
+                    },
+                    workspace_has_upload_sessions: {
+                        body: { error: true, message: 'Workspace has upload sessions' },
+                        statusCode: 409,
                     },
                     file_name_already_exists: {
                         body: { error: true, message: 'File name already exists' },

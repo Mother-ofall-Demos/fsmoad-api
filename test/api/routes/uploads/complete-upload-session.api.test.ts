@@ -45,7 +45,7 @@ describe('/v1/uploads/:uploadId/complete', () => {
             contentPaths: {
                 v1: {
                     full: '/v1/files/my-workspace/documents/example-file.pdf',
-                    workspace: '/v1/files/my-workspace/example-file.pdf',
+                    workspace: null,
                 },
             },
         });

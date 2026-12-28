@@ -110,7 +110,7 @@ describe('storage engine errors', () => {
         },
         {
             ErrorType: StorageEngineInvalidUploadPartCountError,
-            message: 'The upload part count must be a positive integer of at most ten digits.',
+            message: 'The upload part count must be a positive safe integer.',
             statusCode: 400,
         },
         {

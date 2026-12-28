@@ -13,6 +13,7 @@ import { FilePublicationMetadata } from '../../../src/domain/value-objects/uploa
 import { InitialByte } from '../../../src/domain/value-objects/upload-session/initial-byte.vo.ts';
 import { LastByte } from '../../../src/domain/value-objects/upload-session/last-byte.vo.ts';
 import { PartSign } from '../../../src/domain/value-objects/upload-session/part-sign.vo.ts';
+import { PartsOnDemand } from '../../../src/domain/value-objects/upload-session/parts-on-demand.vo.ts';
 import { Id as SessionId } from '../../../src/domain/value-objects/upload-session/session-id.vo.ts';
 import { UploadSessionStatus } from '../../../src/domain/value-objects/upload-session/session-status.vo.ts';
 import { TotalCommittedOffset } from '../../../src/domain/value-objects/upload-session/total-committed-offset.vo.ts';
@@ -33,6 +34,7 @@ export function createUploadSessionRecord(
         workspaceId: 'c4a5d97b-7b50-46df-9889-c8f5fc17cc89',
         ...content,
         totalSizeBytes: '9007199254740995',
+        partsOnDemand: false,
         status: 'created',
         lastChunkUploadedId: null,
         createdAt: new Date('2026-11-10T10:00:00.000Z'),
@@ -59,6 +61,7 @@ export function createUploadSessionProperties(
         workspace,
         ...createFileContentProperties(record),
         totalSizeBytes: TotalSizeBytes.from(BigInt(record.totalSizeBytes)),
+        partsOnDemand: PartsOnDemand.from(record.partsOnDemand ?? false),
         metadata: Metadata.from(JSON.stringify(record.metadata)),
         status: UploadSessionStatus.from(record.status),
         lastChunkUploadedId:

@@ -36,12 +36,6 @@ export async function serviceApp(fastify: FastifyInstance, options: ServiceAppOp
         options: { ...options.environment },
     });
 
-    // Unmatched routes must consume the shared IP budget before body parsing can reject a request.
-    const limitUnmatchedRequest = fastify.rateLimit();
-    fastify.addHook('onRequest', async (request, reply) => {
-        if (request.is404) await limitUnmatchedRequest.call(fastify, request, reply);
-    });
-
     fastify.setNotFoundHandler((request: FastifyRequest, reply: FastifyReply) => {
         request.log.warn(
             { request: { method: request.method, route: request.routeOptions.url } },
@@ -62,7 +56,7 @@ export async function serviceApp(fastify: FastifyInstance, options: ServiceAppOp
     // Route modules declare their URLs after infrastructure and application services have initialized.
     await fastify.register(routesPlugin);
 
-    // Close hooks run in reverse registration order, so drain response audits before DI disposal.
+    // Close hooks run in reverse registration order, so drain both audit types before DI disposal.
     fastify.addHook('onClose', fastify.drainResponseAudits);
 }
 

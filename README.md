@@ -141,10 +141,10 @@ database migrations match the API. This example uses `0.1.2` throughout.
     cp .env.example .env
     ```
 
-2. Generate an administrator token with Node.js inside the image.
+2. Generate an administrator token with the included script.
 
     ```sh
-    docker run --rm tsalmas/fsmoad-api:0.1.2 node -e 'console.log(crypto.randomUUID())'
+    node scripts/generate-admin-token.js
     ```
 
     Paste the output into `ADMIN_AUTH_TOKEN` in `.env`. Set the production values above and
@@ -170,12 +170,14 @@ database migrations match the API. This example uses `0.1.2` throughout.
                 POSTGRES_PORT: 5432
     ```
 
-4. Start PostgreSQL, run the migrations, then start the API after the migrations succeed.
+4. Start PostgreSQL, run the migrations, provision the storage marker on the intended
+   persistent volume, then start the API.
    The [Dockerfile](Dockerfile) builds the migration tools locally. The API runs from Docker Hub.
 
     ```sh
     docker compose -f docker-compose.yml up -d --wait main_file_api_db
     docker compose -f docker-compose.yml -f docker-compose.hub.yml run --rm --build migrate &&
+        docker compose -f docker-compose.yml -f docker-compose.hub.yml run --rm --no-deps files_api touch /fsmoad-api/srv/file-storage/.fsmoad-storage &&
         docker compose -f docker-compose.yml -f docker-compose.hub.yml up -d --wait
     curl --fail http://localhost:8080/health/ready
     ```
@@ -201,7 +203,8 @@ Complete the [initial setup from source](#initial-setup-from-source) first.
     ```
 
 3. Configure `STORAGE_PATH` and `LOG_DIRECTORY` as persistent directories writable by the OS user
-   running the API. Relative paths resolve from the process's working directory.
+   running the API. Relative paths resolve from the process's working directory. Verify the
+   intended storage volume is mounted, then create an empty `.fsmoad-storage` file in its root.
 
 4. Start the server:
 
@@ -240,6 +243,8 @@ Docker network with `--network <network-name>` and use the database container's 
 
 ```sh
 docker pull tsalmas/fsmoad-api:0.1.2
+docker run --rm -v file_api_storage:/fsmoad-api/srv/file-storage \
+    tsalmas/fsmoad-api:0.1.2 touch /fsmoad-api/srv/file-storage/.fsmoad-storage
 docker run -d --name fsmoad-api --init \
     --env-file ./api.env \
     -e SWAGGER_ENABLED=true \
@@ -280,16 +285,23 @@ The supplied Compose file passes `.env` to the API through `env_file`. Values in
     NODE_ENV=production npm run db:migrate
     ```
 
-3. Build and start the stack in the foreground:
+3. Build the image and provision the marker on the intended storage volume:
 
     ```sh
-    npm run docker:up -- --build
+    docker compose -f docker-compose.yml build files_api
+    docker compose -f docker-compose.yml run --rm --no-deps files_api touch /fsmoad-api/srv/file-storage/.fsmoad-storage
+    ```
+
+4. Start the stack in the foreground:
+
+    ```sh
+    npm run docker:up
     ```
 
     Or start it in the background and wait for service health checks:
 
     ```sh
-    npm run docker:up:bg -- --build --wait
+    npm run docker:up:bg -- --wait
     ```
 
 Use `--build` when deploying source or dependency changes. The runtime image includes only
@@ -327,12 +339,83 @@ retaining named volumes. The source checkout also provides `npm run docker:stop`
 `npm run docker:down`. Both services use
 `restart: unless-stopped`; the API has a 30-second shutdown grace period.
 
+### Resuming a chunked upload
+
+Use `HEAD /v1/uploads/:uploadId` to decide where to resume. The response has three byte counts
+as decimal strings.
+
+| Header                   | Meaning                                                                   |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `Upload-Offset`          | Start of the first incomplete part after the contiguous completed prefix. |
+| `Upload-Committed-Bytes` | Total committed bytes across all parts, including out-of-order uploads.   |
+| `Upload-Length`          | Declared file size.                                                       |
+
+Clients that used `Upload-Offset` to display total progress should switch to
+`Upload-Committed-Bytes`. For `PATCH /v1/uploads/:uploadId`, send the entire part starting at
+`Upload-Offset`. When the offset equals `Upload-Length`, all parts are present and the client
+can request completion. Use `GET /v1/uploads/:uploadId?page=1` and subsequent pages to identify
+missing parts for out-of-order `PUT` requests.
+
+For a 5,242,883-byte upload, sending only the last three bytes gives an offset of 0 and three
+committed bytes. Once the first 5 MiB part arrives, both counts advance to 5,242,883.
+
+### File download links
+
+Use `contentPaths.v1.full` for a human-readable download link. It includes the workspace slug,
+the encoded namespace, and the filename with extension. Send the application credentials with
+the request. The namespace distinguishes files with the same name in one workspace.
+
+The deprecated `contentPaths.v1.workspace` field now returns `null`. The namespace-free route
+still accepts direct requests and returns HTTP 409 when several files match. Use
+`GET /v1/files/:fileId/content` when the full path is unavailable, including for older files with
+oversized names or slugs. The ID also stays valid across renames and workspace moves.
+
+New filenames and workspace slugs allow up to 300 characters each. Extensions allow up to 20.
+Namespaces allow up to 64 UTF-16 code units and 300 characters after URL encoding. The segments
+`.` and `..` are reserved. When automatic collision handling adds a four-digit suffix, the server
+shortens the base as needed to fit the limit.
+
+Inline display is available for `text/plain` and PNG, JPEG, GIF, WebP and AVIF images. Other
+types, including HTML, SVG, PDF and binary ranges, use attachment disposition even when a client
+requests `disposition=inline`.
+
+### Downloading a byte range
+
+The four file content GET routes support one byte range per request. Positions start at zero
+and include both endpoints. For a three-byte file containing `abc`, the server returns HTTP 206
+with the following body and `Content-Range` header.
+
+| Request header     | Body | Content-Range |
+| ------------------ | ---- | ------------- |
+| `Range: bytes=0-1` | `ab` | `bytes 0-1/3` |
+| `Range: bytes=1-`  | `bc` | `bytes 1-2/3` |
+| `Range: bytes=-1`  | `c`  | `bytes 2-2/3` |
+
+Use `HEAD /v1/files/:fileId/content` to get the full `Content-Length` and `Accept-Ranges: bytes`.
+HEAD ignores Range. For files larger than 5 MiB, request `bytes=0-` and advance to one byte
+past the last position in each `Content-Range` until you reach the total length. Each open-ended
+read returns at most 5 MiB. An end past the file is clipped to the last byte.
+
+An unsatisfiable range, a bounded range or suffix exceeding 5 MiB after clipping, or a full GET
+above 5 MiB returns HTTP 416 with `Content-Range: bytes */<length>`. Malformed or multiple
+ranges return HTTP 400.
+
+During the transition, the deprecated bare forms `Range: 0-1` and `Range: 1-` still work.
+Add the `bytes=` prefix and handle 206 for all partial downloads, including legacy requests
+and `?offset=1`. When both are supplied, Range takes precedence over `offset`.
+
 ### Production operation
 
-Expose public traffic through HTTPS; the application itself starts an HTTP listener. When using a
-reverse proxy, set `SERVER_TRUST_PROXY` to its actual IP addresses or CIDRs so client IP handling
-and rate limiting use trusted forwarded headers. Restrict access to the published PostgreSQL port
-to the hosts that need it.
+Terminate TLS at the reverse proxy and forward requests over a private connection to the HTTP
+listener. Compose publishes the API and PostgreSQL on host loopback only. Restrict `/v1/admin/*`
+to the operator network and `/health/*` to monitoring sources at the proxy or firewall. Have
+the proxy replace client-supplied forwarding headers and set `SERVER_TRUST_PROXY` only to the
+actual proxy IPs or specific CIDRs. Production rejects the example administrator tokens. Use
+`npm run generate:token:admin` to provision the administrator credential.
+
+The API limits each client IP before authentication. The public and application routes share
+one budget, including unmatched requests. Admin operations and health probes have independent
+budgets. On HTTP 429, wait the number of seconds in `Retry-After` before retrying.
 
 After startup, verify readiness at your deployment's `/health/ready` path. With the default host port:
 
@@ -340,14 +423,33 @@ After startup, verify readiness at your deployment's `/health/ready` path. With 
 curl --fail http://localhost:8080/health/ready
 ```
 
-Readiness returns HTTP 200 when database and storage checks pass and the process can accept work;
-otherwise it returns HTTP 503. `/health/live` provides liveness and dependency status. Refer to
-Swagger for their full response schemas.
+Readiness returns HTTP 200 when database and storage checks pass and the process can accept
+work. Dependency failures and overload return HTTP 503. The database probe checks the required
+relations and columns, including the on-demand upload column added by migration 0010.
+Production readiness and storage writes require a regular `.fsmoad-storage` file on the mounted
+volume. Provision this marker once on the verified volume. If it disappears, check the mount
+before restoring it. `/health/live` provides liveness and dependency status.
 
 Back up PostgreSQL and file storage together so metadata and file contents can be restored
-consistently. Monitor available disk space and retain or rotate logs according to your deployment's
-policy. Log files are appended across restarts under `LOG_DIRECTORY`: `access.log`, `errors.log`,
-and `storage/{info,warn,errors}.log`. Production console logs use structured JSON.
+consistently. Monitor available disk space.
+
+### Audit and file log retention
+
+Request audits retain route patterns, verified application identity, valid resource UUIDs and
+bounded pagination values. Bodies, raw paths and other query values are omitted. Unmatched
+paths use `*`. Each instance accepts up to 32 simultaneous audit writes across both logs.
+Excess writes increment `app.auditStats.dropped`. Failed writes increment `app.auditStats.failed`.
+Shutdown drains accepted writes before closing the database pool.
+
+Keep 30 days of database audit rows. Run `npm run audit:prune` to preview counts, then schedule
+`npm run audit:prune -- --apply` daily against the intended database. The command removes older
+rows in batches of 1,000 per table. In Compose, run it inside the service with
+`docker compose exec -T files_api npm run audit:prune -- --apply`.
+
+Rotate `access.log`, `errors.log` and `storage/{info,warn,errors}.log` under `LOG_DIRECTORY`
+daily and retain 30 days of archives. Configure the host's log rotation service for the
+mounted directory. The transport keeps files open, so use `copytruncate` for live rotation
+or rotate while the service is stopped. Apply the same retention to collected console logs.
 
 For upgrades, retain `.env`, the Compose project name, and persistent data. For Docker Hub, pull
 the new version, check out its matching source tag, and update the image tag in
@@ -487,28 +589,29 @@ and soak profiles.
 values. The table below highlights the main settings; defaults are code defaults, which the example
 file may override.
 
-| Setting                                                     | Default / requirement                                                                                                                                      |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                  | `development`; use `production` for deployments.                                                                                                           |
-| `ADMIN_AUTH_TOKEN`                                          | Required and nonblank. Generate with `npm run generate:token:admin`.                                                                                       |
-| `APPLICATION_NAME`, `APPLICATION_PROVIDER`, `HOME_PAGE_URL` | Application and provider metadata; defaults identify FSMOAD Api (Files API) and Mother ofall Demos.                                                        |
-| `SERVER_HOST`, `SERVER_PORT`                                | `0.0.0.0`, `8080`. Compose fixes the container listener and publishes the selected host port.                                                              |
-| `POSTGRES_HOST`, `POSTGRES_PORT`                            | `localhost`, `5432`; Compose overrides the API container's connection.                                                                                     |
-| `POSTGRES_USER`, `POSTGRES_DB`                              | Both default to `files_api`.                                                                                                                               |
-| `POSTGRES_PASSWORD`                                         | `change-me` outside production; production requires a nonblank value other than `change-me`.                                                               |
-| `STORAGE_PATH`                                              | `srv/file-storage`, relative to the working directory.                                                                                                     |
-| `STORAGE_QUOTA`                                             | `*` uses available disk capacity. Set a cap such as `10GB`; units use powers of 1024.                                                                      |
-| `LOG_LEVEL`, `LOG_DIRECTORY`                                | `info`, `logs`. File logs remain enabled independently of the console threshold.                                                                           |
-| `CORS_ORIGINS`                                              | Empty by default. Comma-separated exact browser origins; `*` allows public access without cookie credentials. The example permits `http://localhost:3000`. |
-| `SERVER_TRUST_PROXY`                                        | Empty by default. Comma-separated trusted proxy IPs/CIDRs.                                                                                                 |
-| `SERVER_BODY_LIMIT`                                         | `10485760` bytes. Individual routes can impose their own limits.                                                                                           |
-| `SERVER_REQUEST_TIMEOUT_MS`                                 | `120000` milliseconds for receiving requests; `0` disables it.                                                                                             |
-| `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`                    | `1000` requests per client IP per `60000` milliseconds, per server instance.                                                                               |
-| `SWAGGER_ENABLED`, `SWAGGER_ROUTE_PREFIX`                   | `false`, `/documentation`; the example enables Swagger.                                                                                                    |
-| `UNDER_PRESSURE_*`                                          | Event-loop and optional memory thresholds, plus the retry delay. See `.env.example` for each setting.                                                      |
-| `DB_LOGGING`                                                | `false`; runtime SQL logging is disabled in production.                                                                                                    |
-| `DB_DIALECT`                                                | Keep `postgres` for this setup.                                                                                                                            |
-| `DB_MIGRATION_STORAGE*`, `DB_SEEDER_STORAGE*`               | Migration/seeder history configuration; defaults use separate PostgreSQL history tables.                                                                   |
+| Setting                                                           | Default / requirement                                                                                                                                      |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                        | `development`; use `production` for deployments.                                                                                                           |
+| `ADMIN_AUTH_TOKEN`                                                | Required and nonblank. Generate with `npm run generate:token:admin`.                                                                                       |
+| `APPLICATION_NAME`, `APPLICATION_PROVIDER`, `HOME_PAGE_URL`       | Application and provider metadata; defaults identify FSMOAD Api (Files API) and Mother ofall Demos.                                                        |
+| `SERVER_HOST`, `SERVER_PORT`                                      | `0.0.0.0`, `8080`. Compose fixes the container listener and publishes the selected host port.                                                              |
+| `POSTGRES_HOST`, `POSTGRES_PORT`                                  | `localhost`, `5432`; Compose overrides the API container's connection.                                                                                     |
+| `POSTGRES_USER`, `POSTGRES_DB`                                    | Both default to `files_api`.                                                                                                                               |
+| `POSTGRES_PASSWORD`                                               | `change-me` outside production; production requires a nonblank value other than `change-me`.                                                               |
+| `STORAGE_PATH`                                                    | `srv/file-storage`, relative to the working directory.                                                                                                     |
+| `STORAGE_QUOTA`                                                   | `*` uses available disk capacity. Set a cap such as `10GB`; units use powers of 1024.                                                                      |
+| `LOG_LEVEL`, `LOG_DIRECTORY`                                      | `info`, `logs`. File logs remain enabled independently of the console threshold.                                                                           |
+| `CORS_ORIGINS`                                                    | Empty by default. Comma-separated exact browser origins; `*` allows public access without cookie credentials. The example permits `http://localhost:3000`. |
+| `SERVER_TRUST_PROXY`                                              | Empty by default. Comma-separated trusted proxy IPs/CIDRs.                                                                                                 |
+| `SERVER_BODY_LIMIT`                                               | `10485760` bytes. Individual routes can impose their own limits.                                                                                           |
+| `SERVER_REQUEST_TIMEOUT_MS`                                       | `120000` milliseconds for receiving requests; `0` disables it.                                                                                             |
+| `RATE_LIMIT_MAX`, `ADMIN_RATE_LIMIT_MAX`, `HEALTH_RATE_LIMIT_MAX` | `1000`, `60`, and `120` requests respectively, per client IP and server instance.                                                                          |
+| `RATE_LIMIT_WINDOW_MS`                                            | `60000` milliseconds for each budget.                                                                                                                      |
+| `SWAGGER_ENABLED`, `SWAGGER_ROUTE_PREFIX`                         | `false`, `/documentation`; the example enables Swagger.                                                                                                    |
+| `UNDER_PRESSURE_*`                                                | Event-loop and optional memory thresholds, plus the retry delay. See `.env.example` for each setting.                                                      |
+| `DB_LOGGING`                                                      | `false`; runtime SQL logging is disabled in production.                                                                                                    |
+| `DB_DIALECT`                                                      | Keep `postgres` for this setup.                                                                                                                            |
+| `DB_MIGRATION_STORAGE*`, `DB_SEEDER_STORAGE*`                     | Migration/seeder history configuration; defaults use separate PostgreSQL history tables.                                                                   |
 
 Boolean settings accept `true` or `false`. Invalid settings fail application startup. Application
 and database time handling use UTC.

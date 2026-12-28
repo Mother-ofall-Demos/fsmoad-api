@@ -10,9 +10,8 @@ export function createApplicationUpdateDependencies(
     const application = createApplication(overrides);
     const applicationsRepository = createMockApplicationsRepository();
     applicationsRepository.findById.mockResolvedValue(application);
-    applicationsRepository.update.mockImplementation(
-        async (updatedApplication) => updatedApplication
-    );
+    applicationsRepository.updateName.mockImplementation(async (updated) => updated);
+    applicationsRepository.updateStatus.mockImplementation(async (updated) => updated);
 
     return {
         application,

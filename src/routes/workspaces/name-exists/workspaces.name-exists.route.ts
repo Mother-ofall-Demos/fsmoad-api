@@ -15,7 +15,6 @@ const getWorkspaceNameExistsRoute: FastifyPluginAsyncZodOpenApi = async (fastify
         method: 'GET',
         url: '/name/exists',
         prefixTrailingSlash: 'no-slash',
-        config: { rateLimit: false },
         schema: {
             action: 'Check whether a workspace name exists',
             description: 'Check whether a workspace name exists for the authenticated application',

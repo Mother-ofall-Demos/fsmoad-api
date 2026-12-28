@@ -3,6 +3,8 @@ import { createMockPort } from '../shared/mock-port.helper.ts';
 
 export function createMockUploadSessionsRepository() {
     const port = createMockPort<UploadSessionsRepositoryPort>({
+        getAdmissionUsage: true,
+        existsInWorkspace: true,
         existsByName: true,
         getAll: true,
         findById: true,
@@ -12,6 +14,8 @@ export function createMockUploadSessionsRepository() {
         update: true,
         delete: true,
     });
+    port.getAdmissionUsage.mockResolvedValue({ outstandingSessions: 0n, pendingBytes: 0n });
+    port.existsInWorkspace.mockResolvedValue(false);
     port.existsByName.mockResolvedValue(false);
     return port;
 }

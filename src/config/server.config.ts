@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { FastifyServerOptions } from 'fastify';
 
+import { MAX_PATH_PARAMETER_LENGTH } from '../domain/constants/api.constants.ts';
 import { APPLICATION_TOKEN_AUTHENTICATION_HEADER } from '../domain/constants/authentication.constants.ts';
 import { RequestId } from '../domain/value-objects/request-id.vo.ts';
 import { AccessLogController } from './access-log-controller.ts';
@@ -77,7 +78,7 @@ export class ServerConfig {
                 req(request) {
                     return {
                         method: request.method,
-                        url: request.url.split('?')[0],
+                        url: request.is404 ? '*' : (request.routeOptions?.url ?? '*'),
                         remoteAddress: request.ip,
                     };
                 },
@@ -87,7 +88,7 @@ export class ServerConfig {
         this.routerOptions = {
             // Preserve path spelling so future file/object keys are not silently normalized.
             ignoreDuplicateSlashes: false,
-            maxParamLength: 300,
+            maxParamLength: MAX_PATH_PARAMETER_LENGTH,
         };
 
         this.bodyLimit = Number(environment.SERVER_BODY_LIMIT ?? 10 * 1024 * 1024);

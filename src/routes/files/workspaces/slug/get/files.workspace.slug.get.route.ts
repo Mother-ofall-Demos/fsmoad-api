@@ -1,8 +1,10 @@
 import type { FastifyPluginAsyncZodOpenApi, FastifyZodOpenApiSchema } from 'fastify-zod-openapi';
 
-import { toFileContentResponseHeaders } from '../../../../../api/shared/file-content-headers.ts';
 import { OPENAPI_TAGS } from '../../../../../api/shared/openapi-tags.ts';
-import { replyFromResult } from '../../../../../api/shared/respond.ts';
+import {
+    replyFileContent,
+    selectFileContentRange,
+} from '../../../../../api/shared/reply-file-content.ts';
 import type { GetFileContentByWorkspaceSlugCommand } from '../../../../../application/use-cases/files/get-file-content-by-workspace-slug/get-file-content-by-workspace-slug.command.ts';
 import { API_V1 } from '../../../../../domain/constants/api.constants.ts';
 import { APPLICATION_ID_REQUEST_PROPERTY } from '../../../../../domain/constants/application.constants.ts';
@@ -10,7 +12,11 @@ import { FILE_CONTENT_ROUTES } from '../../../../../domain/constants/file.consta
 import { FILE_CONTENT_RANGE_HEADER } from '../../../../../domain/constants/storage-engine/file-content.constants.ts';
 import { apiErrorSchema } from '../../../../../schemas/error.schema.ts';
 import { FileContentRequestHeadersSchema } from '../../../file-content-request-headers.schema.ts';
-import { FileContentResponseSchema } from '../../../file-content-response.schema.ts';
+import {
+    FileDownloadResponseSchema,
+    FileRangeErrorResponseSchema,
+    PartialFileDownloadResponseSchema,
+} from '../../../file-content-response.schema.ts';
 import {
     GetFileContentByWorkspaceSlugParametersSchema,
     GetFileContentByWorkspaceSlugQueryParametersSchema,
@@ -32,13 +38,14 @@ const getFileContentByWorkspaceSlugRoute: FastifyPluginAsyncZodOpenApi = async (
             querystring: GetFileContentByWorkspaceSlugQueryParametersSchema,
             response: {
                 // OpenAPI generation tracks response objects by identity.
-                200: { ...FileContentResponseSchema },
+                200: { ...FileDownloadResponseSchema },
+                206: { ...PartialFileDownloadResponseSchema },
                 400: apiErrorSchema,
                 401: apiErrorSchema,
                 403: apiErrorSchema,
                 404: apiErrorSchema,
                 409: apiErrorSchema,
-                416: apiErrorSchema,
+                416: { ...FileRangeErrorResponseSchema },
                 500: apiErrorSchema,
                 507: apiErrorSchema,
             },
@@ -55,58 +62,15 @@ const getFileContentByWorkspaceSlugRoute: FastifyPluginAsyncZodOpenApi = async (
                 workspaceSlug: request.params.workspaceSlug,
                 fileName: `${request.params.fileName}.${request.params.extension}`,
                 disposition: request.query.disposition,
-                range:
-                    request.query.offset === undefined
-                        ? request.headers[FILE_CONTENT_RANGE_HEADER]
-                        : { initialByte: request.query.offset },
+                range: selectFileContentRange(
+                    request.headers[FILE_CONTENT_RANGE_HEADER],
+                    request.query.offset
+                ),
             };
 
             const result = await getFileContentByWorkspaceSlugHandler.execute(command);
 
-            return replyFromResult({
-                reply,
-                result,
-                failureMap: {
-                    file_content_byte_range_invalid: {
-                        body: {
-                            error: true,
-                            message:
-                                'The requested byte range is invalid or extends beyond the file content.',
-                        },
-                        statusCode: 416,
-                    },
-                    file_content_byte_range_required: {
-                        body: {
-                            error: true,
-                            message: 'A byte range is required for files larger than 5 MiB.',
-                        },
-                        statusCode: 416,
-                    },
-                    workspace_not_found: {
-                        body: { error: true, message: 'Workspace not found' },
-                        statusCode: 404,
-                    },
-                    file_not_found: {
-                        body: { error: true, message: 'File not found' },
-                        statusCode: 404,
-                    },
-                    file_name_ambiguous: {
-                        body: {
-                            error: true,
-                            message: 'Multiple files match this filename. Specify a namespace.',
-                        },
-                        statusCode: 409,
-                    },
-                    insufficient_file_bytes: {
-                        body: { error: true, message: 'Insufficient file bytes' },
-                        statusCode: 507,
-                    },
-                },
-                mapSuccess: ({ fileBuffer, headers }) => {
-                    reply.headers(toFileContentResponseHeaders(headers));
-                    return fileBuffer;
-                },
-            });
+            return replyFileContent(reply, result);
         },
     });
 };
